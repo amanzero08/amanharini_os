@@ -33,6 +33,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - [x] **Phase 1 Governance & UX Hardening** ([server.ts](./server.ts), [CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx), [App.tsx](./src/App.tsx)):
   - Hard-block `409 CONSTITUTIONAL_BLOCK` pada `submit-approval` bila review `AH-01` terakhir `REJECT` atau punya issue `HIGH` (terverifikasi 16/16 di `mvp-journey.test.ts`).
   - Auto-refresh detail konten saat job aktif (`QUEUED`/`RUNNING`), ikon lonceng notifikasi persisten di Top Bar, serta `id`/`name`/`label`/`autocomplete="new-password"` pada form tambah pengguna.
+- [x] **Phase 2 Keamanan API & Observabilitas** ([logger.ts](./server/lib/logger.ts), [rateLimit.ts](./server/lib/rateLimit.ts), [server.ts](./server.ts)):
+  - Rate limiting sliding-window pada `/api/v1/auth/*` (25 req/menit) dan `/api/v1/*` (300 req/menit) dengan respons `429 RATE_LIMIT_EXCEEDED` (terverifikasi 17/17 di `mvp-journey.test.ts`).
+  - Structured JSON operational logger dengan redaksi field sensitif otomatis (`redactSensitiveFields`), terpisah dari `audit_logs`.
 - [x] **Antarmuka Web Internal (13 View) di Browser** (`src/App.tsx`, `src/components/*`):
   - Terverifikasi melalui Browser subagent di `http://localhost:3000`: seluruh 13 view sidebar tampil tanpa error konsol atau kegagalan jaringan; alur Creative Workspace (`AH-CNT-0001`, versi `v2`) → Approval Center (`APR-0001`, `APPROVED`) → Audit Logs berjalan end-to-end.
 
@@ -93,15 +96,15 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Diselesaikan **Phase 1** dari rencana pasca-MVP: hard-block `409 CONSTITUTIONAL_BLOCK` untuk temuan kritis `AH-01`, auto-refresh detail konten di `CreativeWorkspace`, notifikasi bell di Top Bar `App.tsx`, dan perbaikan aksesibilitas/autofill form *Users & Roles*. Lulus `pnpm run lint`, `pnpm run build` (`801ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (16/16).
+- Commit & push Phase 1 (`5f3ceeb`), lalu diselesaikan **Phase 2**: rate limiter sliding-window ([rateLimit.ts](file:///d:/projects/amanharini_os/server/lib/rateLimit.ts)) & structured JSON logger ([logger.ts](file:///d:/projects/amanharini_os/server/lib/logger.ts)) di [server.ts](file:///d:/projects/amanharini_os/server.ts). Lulus `pnpm run lint`, `pnpm run build` (`658ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (17/17).
 
 ---
 
 ## Next Steps
 
-1. **Lanjut ke Phase 2** (Rate limiting endpoint `/auth/*` & `/api/v1/*` serta structured JSON logger).
-2. **Lanjut ke Phase 3** (Persistensi relasional penuh & transaksi atomik sesuai roadmap ADR-002).
-3. **Phase 5**: Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts` dan side-by-side version diff UI.
+1. **Lanjut ke Phase 3** (Persistensi relasional PostgreSQL & transaksi atomik sesuai roadmap ADR-002).
+2. **Lanjut ke Phase 4** (Execution Plan multi-step, Capability Registry, `CANCEL_REQUESTED`, dan token/cost tracking).
+3. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
 
 ---
 

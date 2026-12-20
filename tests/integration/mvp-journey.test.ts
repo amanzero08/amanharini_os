@@ -914,6 +914,22 @@ try {
     assert.equal(submitBlocked.body.error.code, 'CONSTITUTIONAL_BLOCK');
   });
 
+  await runCase('Security: Auth rate limiter returns 429 RATE_LIMIT_EXCEEDED on excessive attempts', async () => {
+    let hit429 = false;
+    for (let i = 0; i < 26; i += 1) {
+      const attempt = await jsonReq(baseUrl, '/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: 'nobody@amanharini.internal', password: 'wrong-password' }),
+      });
+      if (attempt.status === 429) {
+        assert.equal(attempt.body.error.code, 'RATE_LIMIT_EXCEEDED');
+        hit429 = true;
+        break;
+      }
+    }
+    assert.equal(hit429, true, 'Auth rate limiter must trigger 429 after 25 requests');
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();

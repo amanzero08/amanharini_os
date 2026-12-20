@@ -45,6 +45,8 @@ import {
   invalidateApprovalsForContent,
 } from './server/orchestrator.ts';
 import { WORKFLOW_DEFINITIONS, sha256 } from './server/seed.ts';
+import { logger } from './server/lib/logger.ts';
+import { createRateLimiter } from './server/lib/rateLimit.ts';
 
 if (!process.env.WORKFORCE_STORE_PATH) {
   dotenv.config();
@@ -156,7 +158,42 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
     res.setHeader('X-Correlation-Id', chosen);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const started = Date.now();
+    if (req.path.startsWith('/api/v1')) {
+      res.on('finish', () => {
+        const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+        logger[level]('HTTP_REQUEST_COMPLETED', {
+          requestId: chosen,
+          correlationId: chosen,
+          durationMs: Math.max(Date.now() - started, 1),
+          details: {
+            method: req.method,
+            path: req.path,
+            statusCode: res.statusCode,
+          },
+        });
+      });
+    }
     next();
+  });
+
+  const authRateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 25,
+    keyPrefix: 'auth',
+    message: 'Terlalu banyak percobaan autentikasi. Silakan tunggu sebentar sebelum mencoba lagi.',
+  });
+
+  const apiRateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 300,
+    keyPrefix: 'api',
+    message: 'Batas laju permintaan API tercapai. Silakan coba beberapa saat lagi.',
+  });
+
+  app.use('/api/v1', (req, res, next) => {
+    if (req.path === '/health') return next();
+    return apiRateLimiter(req, res, next);
   });
 
   // Public health check
@@ -194,7 +231,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
   });
 
   // One-time Owner setup (locks automatically once any user exists or ADMIN_PASSCODE is set)
-  app.post('/api/v1/auth/bootstrap', (req, res) => {
+  app.post('/api/v1/auth/bootstrap', authRateLimiter, (req, res) => {
     const aReq = req as AuthedRequest;
     const envPasscodeConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
     if (envPasscodeConfigured) {
@@ -243,7 +280,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
   });
 
   // Email + Password login
-  app.post('/api/v1/auth/login', (req, res) => {
+  app.post('/api/v1/auth/login', authRateLimiter, (req, res) => {
     const aReq = req as AuthedRequest;
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -291,7 +328,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
   });
 
   // Optional ADMIN_PASSCODE login (only active if ADMIN_PASSCODE env var is configured)
-  app.post('/api/v1/auth/passcode', (req, res) => {
+  app.post('/api/v1/auth/passcode', authRateLimiter, (req, res) => {
     const aReq = req as AuthedRequest;
     const expected = (process.env.ADMIN_PASSCODE ?? '').trim();
     if (!expected) {
@@ -2192,7 +2229,15 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       sendError(aReq, res, 400, 'INVALID_JSON', 'Format JSON permintaan tidak valid.');
       return;
     }
-    console.error('Unhandled API error:', err);
+    logger.error('UNHANDLED_API_ERROR', {
+      requestId: reqId(aReq),
+      correlationId: reqId(aReq),
+      details: {
+        path: req.path,
+        method: req.method,
+        message: err instanceof Error ? err.message : String(err),
+      },
+    });
     sendError(aReq, res, 500, 'INTERNAL_ERROR', 'Terjadi kesalahan internal pada server.');
   });
 
