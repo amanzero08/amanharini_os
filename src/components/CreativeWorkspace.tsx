@@ -136,6 +136,32 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialContentId]);
 
+  const hasPendingJob = Boolean(
+    selectedDetail?.jobs.some((j) => j.status === 'QUEUED' || j.status === 'RUNNING')
+  );
+
+  useEffect(() => {
+    if (!selectedDetail || !hasPendingJob) return;
+    let cancelled = false;
+    let polls = 0;
+    const timer = window.setInterval(() => {
+      if (cancelled || polls >= 30) {
+        window.clearInterval(timer);
+        return;
+      }
+      polls += 1;
+      void openDetail(selectedDetail.content.id).then(() => {
+        void loadList();
+        onDataChanged();
+      });
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDetail?.content.id, hasPendingJob]);
+
   async function handleCreateContent(e: FormEvent) {
     e.preventDefault();
     setError(null);

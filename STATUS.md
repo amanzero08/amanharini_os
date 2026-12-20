@@ -30,6 +30,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
   - Terverifikasi melalui `mvp-journey.test.ts` (15/15 PASS): pembuatan konten, draft `AH-05`, review konstitusi `AH-01`, alur approval manusia, preservasi versi lama, invalidasi approval saat versi berubah, pemblokiran approval oleh AI/webhook, pemblokiran publikasi otomatis, dan batas Env A.
 - [x] **Type-Check & Production Build** (`package.json`, `vite.config.ts`, `tsconfig.json`):
   - Terverifikasi lulus: `pnpm run lint` (`tsc --noEmit`) dan `pnpm run build` (`vite build` menghasilkan `dist/`).
+- [x] **Phase 1 Governance & UX Hardening** ([server.ts](./server.ts), [CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx), [App.tsx](./src/App.tsx)):
+  - Hard-block `409 CONSTITUTIONAL_BLOCK` pada `submit-approval` bila review `AH-01` terakhir `REJECT` atau punya issue `HIGH` (terverifikasi 16/16 di `mvp-journey.test.ts`).
+  - Auto-refresh detail konten saat job aktif (`QUEUED`/`RUNNING`), ikon lonceng notifikasi persisten di Top Bar, serta `id`/`name`/`label`/`autocomplete="new-password"` pada form tambah pengguna.
 - [x] **Antarmuka Web Internal (13 View) di Browser** (`src/App.tsx`, `src/components/*`):
   - Terverifikasi melalui Browser subagent di `http://localhost:3000`: seluruh 13 view sidebar tampil tanpa error konsol atau kegagalan jaringan; alur Creative Workspace (`AH-CNT-0001`, versi `v2`) → Approval Center (`APR-0001`, `APPROVED`) → Audit Logs berjalan end-to-end.
 
@@ -90,15 +93,15 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Verifikasi Fase 4 Hermes Runtime: dijalankan container `amanharini_os-hermes` (`nousresearch/hermes-agent:latest`, port `8642`) dengan `API_SERVER_ENABLED=true`, dikonfigurasi `model.provider = gemini` dan `model.default = gemini-3.5-flash-lite` (di `config.yaml` & `.env`), dan diverifikasi `hermesAdapter.ping()` (`CONNECTED`, `80 ms`) serta `hermesAdapter.execute()` (`SCRIPT_GENERATION`, `COMPLETED`, `LIVE`, `validated: true`).
+- Diselesaikan **Phase 1** dari rencana pasca-MVP: hard-block `409 CONSTITUTIONAL_BLOCK` untuk temuan kritis `AH-01`, auto-refresh detail konten di `CreativeWorkspace`, notifikasi bell di Top Bar `App.tsx`, dan perbaikan aksesibilitas/autofill form *Users & Roles*. Lulus `pnpm run lint`, `pnpm run build` (`801ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (16/16).
 
 ---
 
 ## Next Steps
 
-1. **Restart `pnpm dev`** agar aplikasi membaca `HERMES_BASE_URL`, `HERMES_API_KEY`, dan `HERMES_MODEL` terbaru dari `.env`, lalu uji alur penuh di browser (**PostgreSQL LIVE + n8n LIVE + Hermes LIVE**).
-2. **Perbaikan minor UI/Aksesibilitas (opsional)**: Tambahkan atribut `id`/`name`/`label` dan `autocomplete="new-password"` pada form (termasuk form "Tambah Pengguna Internal" di `Users & Roles`).
-3. **Implementasi S3 SDK** di `server/adapters/storage.ts` (bisa diarahkan ke S3 endpoint Supabase lokal `http://127.0.0.1:55421/storage/v1/s3`).
+1. **Lanjut ke Phase 2** (Rate limiting endpoint `/auth/*` & `/api/v1/*` serta structured JSON logger).
+2. **Lanjut ke Phase 3** (Persistensi relasional penuh & transaksi atomik sesuai roadmap ADR-002).
+3. **Phase 5**: Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts` dan side-by-side version diff UI.
 
 ---
 

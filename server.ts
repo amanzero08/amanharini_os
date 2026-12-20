@@ -1167,6 +1167,24 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       return sendError(aReq, res, 400, 'EMPTY_DRAFT', 'Draft naskah masih kosong. Buat atau simpan naskah terlebih dahulu.');
     }
 
+    const latestVersionReview = s.constitutionalReviews.find(
+      (r) => r.contentId === content.id && r.contentVersion === ver.versionNumber
+    );
+    const hasCriticalConstitutionalFailure = Boolean(
+      latestVersionReview &&
+        (latestVersionReview.decision === 'REJECT' ||
+          latestVersionReview.issues.some((issue) => issue.severity === 'HIGH'))
+    );
+    if (hasCriticalConstitutionalFailure) {
+      return sendError(
+        aReq,
+        res,
+        409,
+        'CONSTITUTIONAL_BLOCK',
+        `Pengajuan persetujuan ditolak: versi v${ver.versionNumber} gagal evaluasi konstitusi AH-01 (${latestVersionReview?.decision}) dengan temuan kritis. Revisi naskah terlebih dahulu.`
+      );
+    }
+
     if (approvalType === 'PUBLICATION' && content.status !== 'APPROVED' && content.status !== 'FINAL_REVIEW') {
       return sendError(
         aReq,

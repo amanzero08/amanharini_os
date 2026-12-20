@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, Menu } from 'lucide-react';
-import type { PublicUser } from './shared/contracts.ts';
-import { apiRequest, setAuthToken, type ViewId } from './lib/api.ts';
+import { Bell, LogOut, Menu } from 'lucide-react';
+import type { PublicUser, UserNotification } from './shared/contracts.ts';
+import { apiRequest, formatShortTimeId, setAuthToken, type ViewId } from './lib/api.ts';
 import { AuthGate } from './components/AuthGate.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { CommandCenter } from './components/CommandCenter.tsx';
@@ -45,6 +45,8 @@ export default function App() {
   const [contextContentId, setContextContentId] = useState<string | undefined>(undefined);
   const [contextApprovalId, setContextApprovalId] = useState<string | undefined>(undefined);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
@@ -64,12 +66,31 @@ export default function App() {
   const refreshBadge = useCallback(async () => {
     if (!user) return;
     try {
-      const res = await apiRequest<{ overview: { pendingApprovalsCount: number } }>('/dashboard');
-      setPendingApprovalsCount(res.overview.pendingApprovalsCount);
+      const [dash, notifRes] = await Promise.all([
+        apiRequest<{ overview: { pendingApprovalsCount: number } }>('/dashboard'),
+        apiRequest<{ notifications: UserNotification[] }>('/notifications'),
+      ]);
+      setPendingApprovalsCount(dash.overview.pendingApprovalsCount);
+      setNotifications(notifRes.notifications);
     } catch {
       // Ignore silent badge refresh error
     }
   }, [user]);
+
+  async function handleNotificationClick(n: UserNotification) {
+    setNotifOpen(false);
+    if (!n.read) {
+      try {
+        await apiRequest(`/notifications/${n.id}/read`, { method: 'POST' });
+        setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      } catch {
+        // Ignore read mark failure
+      }
+    }
+    if (n.targetView && n.targetView in VIEW_LABELS) {
+      handleNavigate(n.targetView as ViewId);
+    }
+  }
 
   useEffect(() => {
     void refreshBadge();
@@ -150,7 +171,62 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 shrink-0 relative">
+            <button
+              type="button"
+              aria-label="Notifikasi"
+              onClick={() => {
+                setNotifOpen((prev) => !prev);
+                void refreshBadge();
+              }}
+              className="relative p-2 rounded-lg border border-[#D4DACF] hover:bg-[#F2F0E8] text-[#2D332E] transition-colors cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {notifications.some((n) => !n.read) && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#244536] text-[#FAF9F5] text-[10px] font-medium flex items-center justify-center">
+                  {notifications.filter((n) => !n.read).length}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 top-12 w-80 max-w-[90vw] bg-[#FAF9F5] border border-[#D4DACF] rounded-xl shadow-lg p-3 z-50 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-[#2D332E]">Notifikasi Terbaru</span>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-[11px] text-[#5A635C] hover:text-[#2D332E] cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="text-xs text-[#5A635C] px-1 py-3">Belum ada notifikasi.</p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#E3E8DF]">
+                    {notifications.slice(0, 8).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => void handleNotificationClick(n)}
+                        className={`w-full text-left px-2 py-2 rounded-lg hover:bg-[#F2F0E8] transition-colors cursor-pointer space-y-0.5 ${
+                          n.read ? 'opacity-70' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[#2D332E] truncate">{n.title}</span>
+                          {!n.read && <span className="w-2 h-2 rounded-full bg-[#244536] shrink-0" />}
+                        </div>
+                        <p className="text-[11px] text-[#5A635C] line-clamp-2">{n.message}</p>
+                        <div className="text-[10px] text-[#5A635C]">{formatShortTimeId(n.createdAt)}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="hidden sm:block text-right">
               <div className="text-xs font-medium text-[#2D332E] leading-tight whitespace-nowrap">
                 {user.displayName}

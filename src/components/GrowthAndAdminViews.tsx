@@ -610,18 +610,30 @@ export function UsersRolesView({ user }: { user: PublicUser }) {
           </table>
         </div>
 
-        <form onSubmit={handleCreateUser} className="lg:col-span-5 border border-[#E3E8DF] rounded-xl p-5 bg-[#FAF9F5] space-y-3">
+        <form onSubmit={handleCreateUser} autoComplete="off" className="lg:col-span-5 border border-[#E3E8DF] rounded-xl p-5 bg-[#FAF9F5] space-y-3">
           <h2 className="font-serif text-xl font-semibold text-[#2D332E]">Tambah Pengguna Internal</h2>
-          <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nama lengkap" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@amanharini.internal" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
-          <input required type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Kata sandi awal (min 8 karakter)" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
-          <select value={role} onChange={(e) => setRole(e.target.value as RoleCode)} className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs">
-            {roles
-              .filter((r) => isOwner || r.code !== 'OWNER')
-              .map((r) => (
-                <option key={r.code} value={r.code}>{r.name}</option>
-              ))}
-          </select>
+          <div className="space-y-1">
+            <label htmlFor="new-user-name" className="block text-[11px] font-medium text-[#5A635C]">Nama Lengkap</label>
+            <input id="new-user-name" name="new-user-name" required autoComplete="off" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nama lengkap" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="new-user-email" className="block text-[11px] font-medium text-[#5A635C]">Email Internal</label>
+            <input id="new-user-email" name="new-user-email" required type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@amanharini.internal" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="new-user-password" className="block text-[11px] font-medium text-[#5A635C]">Kata Sandi Awal</label>
+            <input id="new-user-password" name="new-user-password" required type="password" minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Kata sandi awal (min 8 karakter)" className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="new-user-role" className="block text-[11px] font-medium text-[#5A635C]">Peran</label>
+            <select id="new-user-role" name="new-user-role" value={role} onChange={(e) => setRole(e.target.value as RoleCode)} className="w-full rounded-lg border border-[#D4DACF] px-3 py-2 text-xs">
+              {roles
+                .filter((r) => isOwner || r.code !== 'OWNER')
+                .map((r) => (
+                  <option key={r.code} value={r.code}>{r.name}</option>
+                ))}
+            </select>
+          </div>
           <button type="submit" className="px-4 py-2 rounded-lg bg-[#244536] text-[#FAF9F5] text-xs font-medium cursor-pointer">
             Buat Akun
           </button>

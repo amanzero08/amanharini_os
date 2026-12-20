@@ -873,6 +873,47 @@ try {
     assert.equal(revokedMe.status, 401);
   });
 
+  await runCase('Invariant: Critical AH-01 constitutional failure blocks submit-approval until revised', async () => {
+    const blockedCreate = await jsonReq(baseUrl, '/api/v1/contents', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        title: 'Uji Blokir Konstitusi',
+        pillar: 'GOODNESS_WE_DO',
+        series: 'Little Goodness',
+        format: 'CAPTION',
+        initialScript: 'Kamu wajib kejar streak skor kebaikan setiap hari agar tidak gagal!',
+      }),
+    });
+    assert.equal(blockedCreate.status, 201);
+    const blockedId = blockedCreate.body.data.content.id as string;
+
+    const reviewJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        jobType: 'CONSTITUTIONAL_REVIEW',
+        assignedAgentCode: 'AH-01',
+        relatedContentId: blockedId,
+        input: {
+          title: 'Uji Blokir Konstitusi',
+          script: 'Kamu wajib kejar streak skor kebaikan setiap hari agar tidak gagal!',
+          caption: 'Jangan sampai tertinggal.',
+        },
+      }),
+    });
+    assert.equal(reviewJob.status, 202);
+    assert.equal(reviewJob.body.data.job.status, 'COMPLETED');
+
+    const submitBlocked = await jsonReq(baseUrl, `/api/v1/contents/${blockedId}/submit-approval`, {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({ approvalType: 'EDITORIAL' }),
+    });
+    assert.equal(submitBlocked.status, 409);
+    assert.equal(submitBlocked.body.error.code, 'CONSTITUTIONAL_BLOCK');
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();
