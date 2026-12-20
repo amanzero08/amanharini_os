@@ -262,7 +262,11 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
         }),
       });
       setAiFeedback('');
-      setNotice(`Job ${res.job.jobCode} (${agentCode} · ${res.job.executionMode}) selesai diproses.`);
+      if (res.job.status === 'FAILED') {
+        setError(`Job ${res.job.jobCode} (${agentCode} · ${res.job.executionMode}) gagal diproses. Periksa Notifikasi atau Workflow Monitor untuk rincian.`);
+      } else {
+        setNotice(`Job ${res.job.jobCode} (${agentCode} · ${res.job.executionMode}) selesai diproses.`);
+      }
       const nextTab: DetailTab =
         jobType === 'RESEARCH_BRIEF'
           ? 'research'
