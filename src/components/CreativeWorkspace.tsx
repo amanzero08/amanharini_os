@@ -719,6 +719,44 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                 ))}
               </div>
             )}
+
+            {leftVer && rightVer && leftVer.versionNumber !== rightVer.versionNumber && (
+              <div className="border border-[#E3E8DF] rounded-xl p-4 bg-[#FAF9F5] space-y-2">
+                <div className="text-xs font-medium text-[#2D332E]">
+                  Ringkasan Perubahan Baris (v{leftVer.versionNumber} → v{rightVer.versionNumber})
+                </div>
+                <div className="font-mono text-[11px] space-y-1 max-h-56 overflow-y-auto">
+                  {(() => {
+                    const leftLines = (leftVer.script || '').split('\n');
+                    const rightLines = (rightVer.script || '').split('\n');
+                    const leftSet = new Set(leftLines);
+                    const rightSet = new Set(rightLines);
+                    const rows: Array<{ kind: 'same' | 'removed' | 'added'; text: string }> = [];
+                    for (const line of leftLines) {
+                      if (!rightSet.has(line)) rows.push({ kind: 'removed', text: line });
+                    }
+                    for (const line of rightLines) {
+                      rows.push({ kind: leftSet.has(line) ? 'same' : 'added', text: line });
+                    }
+                    return rows.map((row, i) => (
+                      <div
+                        key={i}
+                        className={
+                          row.kind === 'added'
+                            ? 'bg-[#E3EFE7] text-[#1B362A] px-2 py-0.5 rounded'
+                            : row.kind === 'removed'
+                              ? 'bg-[#F8EAE8] text-[#993A32] px-2 py-0.5 rounded line-through'
+                              : 'text-[#5A635C] px-2 py-0.5'
+                        }
+                      >
+                        {row.kind === 'added' ? '+ ' : row.kind === 'removed' ? '- ' : '  '}
+                        {row.text || ' '}
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

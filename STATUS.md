@@ -10,8 +10,8 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Current State
 
-- **Status Umum**: Dependensi telah terpasang via `pnpm` (termasuk driver `pg` untuk PostgreSQL). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 15/15) telah **lulus verifikasi lokal**. Service **PostgreSQL (Supabase Docker terisolasi)**, **n8n** (`http://localhost:5678`), dan **Hermes Agent Runtime** (`http://localhost:8642`, model `gemini-3.5-flash-lite`) semuanya aktif dan terhubung (`LIVE`).
-- **Mode Eksekusi Saat Ini**: PostgreSQL (`pg`), `n8n`, dan **Hermes Runtime** berjalan dalam mode **`LIVE`**, sedangkan **S3 Storage** masih berjalan dalam mode `SIMULATED_DEV` hingga SDK S3 diimplementasikan.
+- **Status Umum**: Seluruh Phase 1–5 pasca-MVP telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 18/18) **lulus**.
+- **Mode Eksekusi Saat Ini**: Keempat adapter inti (**PostgreSQL Supabase**, **n8n**, **Hermes Runtime + Gemini**, dan **Object Storage S3 Supabase**) semuanya terverifikasi **`CONNECTED` · `LIVE`**. Fallback `SIMULATED_DEV` tetap dipertahankan untuk test terisolasi.
 - **Version Control**: Repositori Git sudah diinisialisasi di branch `main` dan terhubung ke `origin` (`https://github.com/amanzero08/amanharini_os.git`).
 
 ---
@@ -57,8 +57,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - [x] **Phase 4 Execution Plan, Job Lifecycle & Evaluasi Kualitas** ([contracts.ts](./src/shared/contracts.ts), [hermes.ts](./server/adapters/hermes.ts), [orchestrator.ts](./server/orchestrator.ts), [server.ts](./server.ts), [ApprovalCenter.tsx](./src/components/ApprovalCenter.tsx)):
   - `CAPABILITY_REGISTRY` & `validateAgentCapability` memvalidasi otoritas agent per `jobType` di server; `ProposedJobPlan` diperkaya `steps[]`, `riskTier`, `planStatus`, dan `knowledgeSnapshot`.
   - Siklus job diperluas dengan `CANCEL_REQUESTED` + fencing callback terlambat, endpoint `/jobs/:id/transition`, background outbox reconciler (30s), pencatatan `usage` token Hermes (`estimatedCostUsd: 'UNKNOWN'`), serta rubrik kualitas kreatif 1–5 di `ApprovalCenter`.
-- [ ] **Implementasi Object Storage S3 SDK**:
-  - `server/adapters/storage.ts` baru menyediakan pengecekan status env var (`Verifikasi konektivitas S3 SDK belum dijalankan.`) dan belum memiliki operasi upload/download objek ke S3.
+- [x] **Phase 5 S3 Storage SDK, Workflow Lengkap & Version Diff UI** ([storage.ts](./server/adapters/storage.ts), [wf-01-content-discovery.json](./workflows/n8n/wf-01-content-discovery.json), [wf-sys-error-handler.json](./workflows/n8n/wf-sys-error-handler.json), [CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx)):
+  - Implementasi `@aws-sdk/client-s3` (`ping`, `uploadObject`, `getObjectBytes`) terverifikasi `CONNECTED` (`LIVE`) & upload/download roundtrip ke bucket `amanharini-assets` pada Supabase Storage lokal (`http://127.0.0.1:55421/storage/v1/s3`).
+  - Diekspor definisi workflow `WF-01` dan `WF-SYS-ERROR-HANDLER` serta ditambahkan diff baris versi di `CreativeWorkspace`.
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -100,14 +101,14 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Commit & push Phase 3 (`2a79c9c`), lalu diselesaikan **Phase 4**: `CAPABILITY_REGISTRY`, `ExecutionPlan` multi-step, `CANCEL_REQUESTED` fencing, `/jobs/:id/transition`, outbox reconciler, token usage tracking Hermes, dan rubrik kualitas kreatif 1–5 di `ApprovalCenter`. Lulus `pnpm run lint`, `pnpm run build` (`642ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (18/18).
+- Commit & push Phase 4 (`49754b7`), lalu diselesaikan **Phase 5**: `@aws-sdk/client-s3` di [storage.ts](file:///d:/projects/amanharini_os/server/adapters/storage.ts) + [server.ts](file:///d:/projects/amanharini_os/server.ts), bucket `amanharini-assets` di Supabase Storage lokal (`CONNECTED`, `LIVE`, roundtrip upload/download terverifikasi), workflow `WF-01` & `WF-SYS-ERROR-HANDLER` di `workflows/n8n/`, dan diff baris versi di `CreativeWorkspace.tsx`. Lulus `pnpm run lint`, `pnpm run build` (`650ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (18/18).
 
 ---
 
 ## Next Steps
 
-1. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
-2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) saat tim siap melakukan transisi arsitektur.
+1. **Restart `pnpm dev`** jika masih berjalan dengan `.env` lama agar `Object Storage (S3-Compatible)` ikut tampil `CONNECTED · LIVE` di menu **Integrations**.
+2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) dan integrasi OIDC bila dibutuhkan untuk deployment multi-tim.
 
 ---
 

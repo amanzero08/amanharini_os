@@ -2099,10 +2099,11 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
 
   api.post('/integrations/ping', requirePerm('integration:manage') as express.RequestHandler, async (req, res) => {
     const aReq = req as AuthedRequest;
-    const [pgPing, hermesPing, n8nPing] = await Promise.all([
+    const [pgPing, hermesPing, n8nPing, storagePing] = await Promise.all([
       store.ping(),
       hermesAdapter.ping(),
       n8nAdapter.ping(),
+      storageAdapter.ping(),
     ]);
     const pgStatus = store.getStatus();
     const stStatus = storageAdapter.getStatus();
@@ -2112,7 +2113,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
           postgres: pgPing,
           hermes: hermesPing,
           n8n: n8nPing,
-          storage: { ok: false, mode: stStatus.mode, healthState: stStatus.healthState, latencyMs: null, message: stStatus.detail },
+          storage: storagePing,
         },
         integrations: {
           postgres: pgStatus,

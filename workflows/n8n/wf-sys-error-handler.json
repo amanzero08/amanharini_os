@@ -1,0 +1,49 @@
+{
+  "name": "WF-SYS-ERROR-HANDLER",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/webhooks/n8n/callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{$json.execution?.error?.context?.correlation_id || $json.workflow?.id || '00000000-0000-4000-8000-000000000000'}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { job_id: $json.execution?.customData?.job_id || $json.execution?.id || 'unknown', callback_id: 'err:' + ($json.execution?.id || Date.now()), execution_id: $json.execution?.id, status: 'FAILED', error_code: 'N8N_WORKFLOW_ERROR', error_message: $json.execution?.error?.message || 'Workflow n8n mengalami kegagalan eksekusi.' } }}"
+      },
+      "name": "Report Normalized Failure to Workforce OS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Report Normalized Failure to Workforce OS", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "note": "Normalizes n8n execution failures and reports them back to Workforce OS."
+  }
+}

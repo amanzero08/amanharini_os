@@ -1,0 +1,117 @@
+{
+  "name": "AMANHARINI WF-01 Content Discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "amanharini-wf01",
+        "authentication": "headerAuth",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "Webhook Trigger (WF-01)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/internal/jobs/{{$json.body.job_id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{$json.body.correlation_id}}"
+            }
+          ]
+        }
+      },
+      "name": "Fetch Discovery Job Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/internal/hermes/execute",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{$json.data.job.correlationId}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { job_id: $json.data.job.id, correlation_id: $json.data.job.correlationId } }}"
+      },
+      "name": "Invoke Hermes Adapter (AH-02 / AH-05)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/webhooks/n8n/callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            },
+            {
+              "name": "X-Correlation-Id",
+              "value": "={{$json.data.correlationId}}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{$json.data.jobId + ':' + $('Webhook Trigger (WF-01)').item.json.body.execution_id}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { job_id: $json.data.jobId, callback_id: $json.data.jobId + ':' + $('Webhook Trigger (WF-01)').item.json.body.execution_id, execution_id: $('Webhook Trigger (WF-01)').item.json.body.execution_id, correlation_id: $json.data.correlationId, agent_code: $json.data.agentCode, status: $json.data.status, duration_ms: $json.data.metadata.durationMs, constitution_version: $json.data.metadata.constitutionVersion, agent_config_version: $json.data.metadata.agentConfigVersion, model: $json.data.metadata.model, output: $json.data.output, error_code: $json.data.error?.code, error_message: $json.data.error?.message } }}"
+      },
+      "name": "Callback Discovery Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (WF-01)": {
+      "main": [[{ "node": "Fetch Discovery Job Context", "type": "main", "index": 0 }]]
+    },
+    "Fetch Discovery Job Context": {
+      "main": [[{ "node": "Invoke Hermes Adapter (AH-02 / AH-05)", "type": "main", "index": 0 }]]
+    },
+    "Invoke Hermes Adapter (AH-02 / AH-05)": {
+      "main": [[{ "node": "Callback Discovery Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "WF-SYS-ERROR-HANDLER",
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "publicationAutomation": false,
+    "note": "Content Discovery (WF-01) never accesses Env A personal journal data."
+  }
+}
