@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  validateAgentCapability,
   validateAgentOutputForJobType,
   type ConstitutionalAlignment,
   type ConstitutionalIssue,
@@ -262,6 +263,11 @@ export async function createAndDispatchJob(params: {
     }
   }
 
+  const capCheck = validateAgentCapability(params.jobType, params.assignedAgentCode);
+  if (!capCheck.ok) {
+    throw new Error(`CAPABILITY_DENIED: ${capCheck.message}`);
+  }
+
   const snapshot = store.read();
   const agent = snapshot.agents.find((a) => a.agentCode === params.assignedAgentCode);
   if (!agent) {
@@ -386,6 +392,21 @@ export function handleJobCompletion(job: Job, result: HermesExecutionResult, ini
   store.mutate((draft) => {
     const j = draft.jobs.find((x) => x.id === job.id);
     if (!j || j.status === 'CANCELLED') return;
+    if (j.status === 'CANCEL_REQUESTED') {
+      j.status = 'CANCELLED';
+      j.updatedAt = now;
+      draft.jobEvents.push({
+        id: crypto.randomUUID(),
+        jobId: j.id,
+        eventType: 'JOB_CANCEL_FENCED',
+        actorType: 'SYSTEM',
+        actorId: 'orchestrator',
+        actorLabel: 'Workforce Orchestrator',
+        payload: { ignoredMode: result.mode, correlationId: j.correlationId },
+        occurredAt: now,
+      });
+      return;
+    }
 
     j.status = effectiveStatus === 'COMPLETED' ? 'COMPLETED' : 'FAILED';
     j.executionMode = result.mode;
@@ -404,6 +425,7 @@ export function handleJobCompletion(job: Job, result: HermesExecutionResult, ini
         durationMs: result.metadata.durationMs,
         correlationId: j.correlationId,
         errorCode: effectiveError?.code ?? null,
+        ...(result.metadata.usage ? { usage: result.metadata.usage } : {}),
       },
       occurredAt: now,
     });

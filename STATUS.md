@@ -54,6 +54,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - [x] **Phase 3 Persistensi Relasional PostgreSQL & Transaksi Atomik** ([002_relational_tables_and_indexes.sql](./database/migrations/002_relational_tables_and_indexes.sql), [postgresSync.ts](./server/adapters/postgresSync.ts), [store.ts](./server/adapters/store.ts)):
   - Ditambahkan tabel relasional & indeks lengkap (`user_sessions`, `conversations`, `conversation_messages`, `workflow_runs`, `processed_callbacks`, `user_notifications`, `assets`, `execution_plans`).
   - Setiap mutasi di mode `LIVE` kini disinkronkan secara atomik (`BEGIN ... COMMIT / ROLLBACK`) ke seluruh tabel relasional PostgreSQL + `audit_logs` append-only. Terverifikasi tersinkronisasi: `1` user, `8` agents, `8` kb_docs, `12` contents, `18` versions, `10` jobs, `55` audit_logs.
+- [x] **Phase 4 Execution Plan, Job Lifecycle & Evaluasi Kualitas** ([contracts.ts](./src/shared/contracts.ts), [hermes.ts](./server/adapters/hermes.ts), [orchestrator.ts](./server/orchestrator.ts), [server.ts](./server.ts), [ApprovalCenter.tsx](./src/components/ApprovalCenter.tsx)):
+  - `CAPABILITY_REGISTRY` & `validateAgentCapability` memvalidasi otoritas agent per `jobType` di server; `ProposedJobPlan` diperkaya `steps[]`, `riskTier`, `planStatus`, dan `knowledgeSnapshot`.
+  - Siklus job diperluas dengan `CANCEL_REQUESTED` + fencing callback terlambat, endpoint `/jobs/:id/transition`, background outbox reconciler (30s), pencatatan `usage` token Hermes (`estimatedCostUsd: 'UNKNOWN'`), serta rubrik kualitas kreatif 1–5 di `ApprovalCenter`.
 - [ ] **Implementasi Object Storage S3 SDK**:
   - `server/adapters/storage.ts` baru menyediakan pengecekan status env var (`Verifikasi konektivitas S3 SDK belum dijalankan.`) dan belum memiliki operasi upload/download objek ke S3.
 - [x] **Verifikasi Integrasi Live n8n**:
@@ -97,15 +100,14 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Commit & push Phase 2 (`a24fc8f`), lalu diselesaikan **Phase 3**: migrasi relasional [002_relational_tables_and_indexes.sql](file:///d:/projects/amanharini_os/database/migrations/002_relational_tables_and_indexes.sql) dan sinkronisasi transaksi atomik PostgreSQL ([postgresSync.ts](file:///d:/projects/amanharini_os/server/adapters/postgresSync.ts), [store.ts](file:///d:/projects/amanharini_os/server/adapters/store.ts)). Terverifikasi `1` user, `8` agents, `8` kb_docs, `12` contents, `18` versions, `10` jobs, `55` audit_logs tersimpan di tabel relasional Supabase PostgreSQL; `pnpm run lint`, `pnpm run build` (`648ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (17/17) lulus.
+- Commit & push Phase 3 (`2a79c9c`), lalu diselesaikan **Phase 4**: `CAPABILITY_REGISTRY`, `ExecutionPlan` multi-step, `CANCEL_REQUESTED` fencing, `/jobs/:id/transition`, outbox reconciler, token usage tracking Hermes, dan rubrik kualitas kreatif 1–5 di `ApprovalCenter`. Lulus `pnpm run lint`, `pnpm run build` (`642ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (18/18).
 
 ---
 
 ## Next Steps
 
-1. **Lanjut ke Phase 4** (Execution Plan multi-step, Capability Registry, `CANCEL_REQUESTED`, dan token/cost tracking).
-2. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
-3. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) saat tim siap melakukan transisi arsitektur.
+1. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
+2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) saat tim siap melakukan transisi arsitektur.
 
 ---
 

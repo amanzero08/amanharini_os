@@ -32,6 +32,7 @@ export type JobStatus =
   | 'RUNNING'
   | 'COMPLETED'
   | 'FAILED'
+  | 'CANCEL_REQUESTED'
   | 'CANCELLED'
   | 'WAITING_INPUT'
   | 'WAITING_APPROVAL';
@@ -382,6 +383,7 @@ export interface Approval {
   approvedByLabel: string | null;
   decidedAt: string | null;
   comments: string | null;
+  creativeRubric?: CreativeRubricScore | null;
   invalidatedAt: string | null;
   invalidatedReason: string | null;
   createdAt: string;
@@ -416,8 +418,106 @@ export interface KnowledgeDocument {
   updatedAt: string;
 }
 
+export interface CreativeRubricScore {
+  clarity: number;
+  philosophyFit: number;
+  emotionalWarmth: number;
+  originality: number;
+  average: number;
+}
+
+export type CapabilityCode =
+  | 'PLAN_TASK'
+  | 'RESEARCH'
+  | 'IDEATE'
+  | 'WRITE_DRAFT'
+  | 'REVISE_DRAFT'
+  | 'CONSTITUTIONAL_REVIEW';
+
+export interface CapabilityDefinition {
+  code: CapabilityCode;
+  jobTypes: JobType[];
+  allowedAgents: string[];
+  allowedTools: string[];
+  riskTier: 'LOW' | 'MEDIUM' | 'HIGH';
+}
+
+export const CAPABILITY_REGISTRY: Record<CapabilityCode, CapabilityDefinition> = {
+  PLAN_TASK: {
+    code: 'PLAN_TASK',
+    jobTypes: ['WORKFLOW_SUMMARY', 'STATUS_CHECK'],
+    allowedAgents: ['AH-00'],
+    allowedTools: ['job_planner', 'status_lookup'],
+    riskTier: 'LOW',
+  },
+  RESEARCH: {
+    code: 'RESEARCH',
+    jobTypes: ['RESEARCH_BRIEF'],
+    allowedAgents: ['AH-02', 'AH-00'],
+    allowedTools: ['public_research', 'knowledge_lookup'],
+    riskTier: 'LOW',
+  },
+  IDEATE: {
+    code: 'IDEATE',
+    jobTypes: ['IDEA_GENERATION'],
+    allowedAgents: ['AH-05', 'AH-02', 'AH-00'],
+    allowedTools: ['idea_synthesizer', 'knowledge_lookup'],
+    riskTier: 'LOW',
+  },
+  WRITE_DRAFT: {
+    code: 'WRITE_DRAFT',
+    jobTypes: ['SCRIPT_GENERATION'],
+    allowedAgents: ['AH-05'],
+    allowedTools: ['draft_writer', 'knowledge_lookup'],
+    riskTier: 'MEDIUM',
+  },
+  REVISE_DRAFT: {
+    code: 'REVISE_DRAFT',
+    jobTypes: ['SCRIPT_REVISION'],
+    allowedAgents: ['AH-05'],
+    allowedTools: ['draft_reviser', 'knowledge_lookup'],
+    riskTier: 'MEDIUM',
+  },
+  CONSTITUTIONAL_REVIEW: {
+    code: 'CONSTITUTIONAL_REVIEW',
+    jobTypes: ['CONSTITUTIONAL_REVIEW'],
+    allowedAgents: ['AH-01'],
+    allowedTools: ['constitution_checker'],
+    riskTier: 'HIGH',
+  },
+};
+
+export function validateAgentCapability(
+  jobType: JobType,
+  agentCode: string
+): { ok: true; capability: CapabilityDefinition } | { ok: false; message: string } {
+  const cap = Object.values(CAPABILITY_REGISTRY).find((c) => c.jobTypes.includes(jobType));
+  if (!cap) {
+    return { ok: false, message: `Tidak ada capability terdaftar untuk jobType ${jobType}.` };
+  }
+  if (!cap.allowedAgents.includes(agentCode)) {
+    return {
+      ok: false,
+      message: `Agent ${agentCode} tidak diizinkan untuk capability ${cap.code} (${jobType}). Diizinkan: ${cap.allowedAgents.join(', ')}.`,
+    };
+  }
+  return { ok: true, capability: cap };
+}
+
+export interface ExecutionPlanStep {
+  stepId: string;
+  capability: CapabilityCode;
+  agentCode: string;
+  dependsOn: string[];
+  description: string;
+}
+
 export interface ProposedJobPlan {
   planId: string;
+  planStatus?: 'PROPOSED' | 'VALIDATED' | 'AUTHORIZED' | 'REJECTED' | 'EXPIRED';
+  riskTier?: 'LOW' | 'MEDIUM' | 'HIGH';
+  knowledgeSnapshot?: { constitutionVersion: string; collections: KnowledgeCollectionCode[] };
+  steps?: ExecutionPlanStep[];
   intentSummary: string;
   jobType: JobType;
   assignedAgentCode: string;
@@ -629,9 +729,18 @@ export const createJobSchema = z.object({
   idempotencyKey: z.string().trim().min(3).max(128).optional(),
 });
 
+export const creativeRubricSchema = z.object({
+  clarity: z.number().int().min(1).max(5),
+  philosophyFit: z.number().int().min(1).max(5),
+  emotionalWarmth: z.number().int().min(1).max(5),
+  originality: z.number().int().min(1).max(5),
+  average: z.number().min(1).max(5),
+});
+
 export const approvalDecisionSchema = z.object({
   decision: z.enum(['APPROVE', 'REQUEST_REVISION', 'REJECT']),
   comments: z.string().trim().max(2000).optional(),
+  creativeRubric: creativeRubricSchema.optional(),
   expectedVersion: z.number().int().positive().optional(),
   expectedHash: z.string().min(8).max(128).optional(),
 });
@@ -848,6 +957,7 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   RUNNING: 'Berjalan',
   COMPLETED: 'Selesai',
   FAILED: 'Gagal',
+  CANCEL_REQUESTED: 'Pembatalan Diminta',
   CANCELLED: 'Dibatalkan',
   WAITING_INPUT: 'Menunggu Masukan',
   WAITING_APPROVAL: 'Menunggu Persetujuan',

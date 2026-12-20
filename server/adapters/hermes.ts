@@ -7,6 +7,7 @@ import {
   type ConstitutionalIssue,
   type ContentFormat,
   type ContentPillar,
+  type ExecutionPlanStep,
   type IntegrationServiceStatus,
   type JobType,
   type KnowledgeCollectionCode,
@@ -43,6 +44,12 @@ export interface HermesExecutionResult {
     attempts: number;
     validated: boolean;
     simulatedNotice?: string;
+    usage?: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+      estimatedCostUsd: 'UNKNOWN' | number;
+    };
   };
   error?: { code: string; message: string };
 }
@@ -370,7 +377,16 @@ export class HermesAdapter {
         const payload = (await response.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
           model?: string;
+          usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         };
+        const usageMeta = payload.usage
+          ? {
+              promptTokens: Number(payload.usage.prompt_tokens ?? 0),
+              completionTokens: Number(payload.usage.completion_tokens ?? 0),
+              totalTokens: Number(payload.usage.total_tokens ?? 0),
+              estimatedCostUsd: 'UNKNOWN' as const,
+            }
+          : undefined;
         const rawText = payload.choices?.[0]?.message?.content ?? '';
         let parsed: Record<string, unknown>;
         try {
@@ -448,6 +464,7 @@ export class HermesAdapter {
             durationMs: Date.now() - started,
             attempts: attempt,
             validated: true,
+            ...(usageMeta ? { usage: usageMeta } : {}),
           },
         };
       } catch (err) {
@@ -857,8 +874,43 @@ export function interpretInstruction(params: {
     parameters.count = 5;
   }
 
+  const stepCap =
+    jobType === 'WORKFLOW_SUMMARY' || jobType === 'STATUS_CHECK'
+      ? 'PLAN_TASK'
+      : jobType === 'RESEARCH_BRIEF'
+        ? 'RESEARCH'
+        : jobType === 'IDEA_GENERATION'
+          ? 'IDEATE'
+          : jobType === 'SCRIPT_REVISION'
+            ? 'REVISE_DRAFT'
+            : jobType === 'CONSTITUTIONAL_REVIEW'
+              ? 'CONSTITUTIONAL_REVIEW'
+              : 'WRITE_DRAFT';
+  const steps: ExecutionPlanStep[] = [
+    {
+      stepId: 'step-1',
+      capability: stepCap,
+      agentCode: assignedAgentCode,
+      dependsOn: [],
+      description: intentSummary,
+    },
+  ];
+  if (jobType === 'SCRIPT_GENERATION' || jobType === 'SCRIPT_REVISION') {
+    steps.push({
+      stepId: 'step-2',
+      capability: 'CONSTITUTIONAL_REVIEW',
+      agentCode: 'AH-01',
+      dependsOn: ['step-1'],
+      description: 'Evaluasi keselarasan terhadap Product Constitution v1.0.',
+    });
+  }
+
   const plan: ProposedJobPlan = {
     planId,
+    planStatus: 'PROPOSED',
+    riskTier: jobType === 'CONSTITUTIONAL_REVIEW' ? 'HIGH' : jobType === 'SCRIPT_GENERATION' || jobType === 'SCRIPT_REVISION' ? 'MEDIUM' : 'LOW',
+    knowledgeSnapshot: { constitutionVersion: '1.0', collections: knowledgeUsed },
+    steps,
     intentSummary,
     jobType,
     assignedAgentCode,

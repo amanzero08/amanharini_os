@@ -477,7 +477,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       sendError(aReq, res, 409, 'CORRELATION_ID_MISMATCH', 'Correlation ID tidak cocok dengan job.');
       return;
     }
-    if (job.status === 'CANCELLED') {
+    if (job.status === 'CANCELLED' || job.status === 'CANCEL_REQUESTED') {
       res.json({ data: { ignored: true, reason: 'JOB_CANCELLED' }, meta: meta(aReq) });
       return;
     }
@@ -537,7 +537,16 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       return;
     }
 
-    if (job.status === 'CANCELLED') {
+    if (job.status === 'CANCELLED' || job.status === 'CANCEL_REQUESTED') {
+      if (job.status === 'CANCEL_REQUESTED') {
+        store.mutate((draft) => {
+          const target = draft.jobs.find((x) => x.id === job.id);
+          if (target) {
+            target.status = 'CANCELLED';
+            target.updatedAt = new Date().toISOString();
+          }
+        });
+      }
       res.json({
         data: { accepted: false, duplicate: false, ignored: true, reason: 'STALE_RESULT_ON_CANCELLED_JOB' },
         meta: meta(aReq),
@@ -1041,23 +1050,55 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       const j = draft.jobs.find((x) => x.id === req.params.id || x.jobCode === req.params.id);
       if (!j) return null;
       if (j.status === 'COMPLETED' || j.status === 'CANCELLED') return 'INVALID';
-      j.status = 'CANCELLED';
+      const nextStatus = j.status === 'RUNNING' ? 'CANCEL_REQUESTED' : 'CANCELLED';
+      j.status = nextStatus;
       j.updatedAt = new Date().toISOString();
       store.appendAudit({
         actorType: 'HUMAN',
         actorId: aReq.user!.id,
         actorLabel: aReq.user!.displayName,
-        action: 'JOB_CANCELLED',
+        action: nextStatus === 'CANCEL_REQUESTED' ? 'JOB_CANCEL_REQUESTED' : 'JOB_CANCELLED',
         entityType: 'JOB',
         entityId: j.id,
         entityCode: j.jobCode,
-        eventPayload: {},
+        eventPayload: { previousStatus: j.status, nextStatus },
         correlationId: reqId(aReq),
       });
       return j;
     });
     if (!updated) return sendError(aReq, res, 404, 'JOB_NOT_FOUND', 'Job tidak ditemukan.');
     if (updated === 'INVALID') return sendError(aReq, res, 409, 'INVALID_TRANSITION', 'Job tidak dapat dibatalkan pada status ini.');
+    res.json({ data: { job: updated }, meta: meta(aReq) });
+  });
+
+  api.post('/jobs/:id/transition', requirePerm('workforce:direct') as express.RequestHandler, (req, res) => {
+    const aReq = req as AuthedRequest;
+    const targetStatus = req.body?.status;
+    if (!['WAITING_INPUT', 'WAITING_APPROVAL', 'QUEUED', 'CANCELLED'].includes(targetStatus)) {
+      return sendError(aReq, res, 400, 'VALIDATION_ERROR', 'Status transisi job tidak valid.');
+    }
+    const updated = store.mutate((draft) => {
+      const j = draft.jobs.find((x) => x.id === req.params.id || x.jobCode === req.params.id);
+      if (!j) return null;
+      if (j.status === 'COMPLETED' || j.status === 'CANCELLED') return 'INVALID';
+      const prev = j.status;
+      j.status = targetStatus;
+      j.updatedAt = new Date().toISOString();
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user!.id,
+        actorLabel: aReq.user!.displayName,
+        action: 'JOB_STATUS_TRANSITIONED',
+        entityType: 'JOB',
+        entityId: j.id,
+        entityCode: j.jobCode,
+        eventPayload: { from: prev, to: targetStatus },
+        correlationId: reqId(aReq),
+      });
+      return j;
+    });
+    if (!updated) return sendError(aReq, res, 404, 'JOB_NOT_FOUND', 'Job tidak ditemukan.');
+    if (updated === 'INVALID') return sendError(aReq, res, 409, 'INVALID_TRANSITION', 'Job terminal tidak dapat ditransisikan.');
     res.json({ data: { job: updated }, meta: meta(aReq) });
   });
 
@@ -1471,6 +1512,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       a.approvedByLabel = aReq.user!.displayName;
       a.decidedAt = now;
       a.comments = parsed.data.comments ?? null;
+      a.creativeRubric = parsed.data.creativeRubric ?? null;
 
       if (a.targetType === 'CONTENT') {
         const c = draft.contents.find((x) => x.id === a.targetId);
@@ -2258,6 +2300,33 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
         res.sendFile(path.join(distDir, 'index.html'));
       });
     }
+  }
+
+  // Background outbox reconciliation (disabled during isolated tests)
+  if (!process.env.WORKFORCE_STORE_PATH?.trim()) {
+    const reconcileTimer = setInterval(() => {
+      const pending = store.read().outboxEvents.some((o) => !o.dispatchedAt);
+      if (pending) {
+        void n8nAdapter
+          .dispatchPendingOutbox((j, r) =>
+            handleJobCompletion(j, r, {
+              id: 'system-reconciler',
+              email: 'system@amanharini.internal',
+              displayName: 'System Reconciler',
+              roles: ['ADMINISTRATOR'],
+              permissions: [],
+              status: 'ACTIVE',
+              createdAt: new Date().toISOString(),
+            })
+          )
+          .catch((err) => {
+            logger.warn('OUTBOX_RECONCILE_ERROR', {
+              details: { message: err instanceof Error ? err.message : String(err) },
+            });
+          });
+      }
+    }, 30_000);
+    reconcileTimer.unref();
   }
 
   return app;

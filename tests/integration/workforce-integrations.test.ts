@@ -461,7 +461,7 @@ try {
       headers: authHeader,
     });
     assert.equal(cancelRes.status, 200);
-    assert.equal(cancelRes.body.data.job.status, 'CANCELLED');
+    assert.equal(cancelRes.body.data.job.status, 'CANCEL_REQUESTED');
 
     const staleBody = JSON.stringify({
       job_id: jobId,

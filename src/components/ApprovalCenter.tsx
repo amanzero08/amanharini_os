@@ -20,6 +20,7 @@ export function ApprovalCenter({ user, initialApprovalId, onOpenContent, onDataC
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [comments, setComments] = useState('');
+  const [rubric, setRubric] = useState({ clarity: 4, philosophyFit: 4, emotionalWarmth: 4, originality: 4 });
   const [loading, setLoading] = useState(true);
   const [deciding, setDeciding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,11 +70,15 @@ export function ApprovalCenter({ user, initialApprovalId, onOpenContent, onDataC
     setError(null);
     setNotice(null);
     try {
+      const avg = Number(((rubric.clarity + rubric.philosophyFit + rubric.emotionalWarmth + rubric.originality) / 4).toFixed(2));
       const res = await apiRequest<{ approval: Approval }>(`/approvals/${selected.id}/decision`, {
         method: 'POST',
         body: JSON.stringify({
           decision,
           comments: comments.trim() || undefined,
+          ...(selected.targetType === 'CONTENT'
+            ? { creativeRubric: { ...rubric, average: avg } }
+            : {}),
           expectedVersion: selected.targetVersion,
           expectedHash: selected.targetHash,
         }),
@@ -232,6 +237,39 @@ export function ApprovalCenter({ user, initialApprovalId, onOpenContent, onDataC
 
                 {selected.status === 'PENDING' ? (
                   <div className="space-y-3 pt-2 border-t border-[#E3E8DF]">
+                    {selected.targetType === 'CONTENT' && (
+                      <div className="bg-[#FAF9F5] border border-[#E3E8DF] rounded-lg p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-medium text-[#2D332E]">
+                          <span>Rubrik Kualitas Kreatif (1–5)</span>
+                          <span className="font-mono text-[#244536]">
+                            Rata-rata: {((rubric.clarity + rubric.philosophyFit + rubric.emotionalWarmth + rubric.originality) / 4).toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                          {(
+                            [
+                              ['clarity', 'Kejelasan'],
+                              ['philosophyFit', 'Filosofi'],
+                              ['emotionalWarmth', 'Kehangatan'],
+                              ['originality', 'Orisinalitas'],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <label key={key} className="space-y-1 text-[#5A635C]">
+                              <span>{label}</span>
+                              <select
+                                value={rubric[key]}
+                                onChange={(e) => setRubric((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                                className="w-full rounded border border-[#D4DACF] bg-white px-2 py-1 text-xs text-[#2D332E]"
+                              >
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <option key={n} value={n}>{n}</option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <label className="block text-xs font-medium text-[#2D332E]">Catatan Keputusan Reviewer</label>
                     <textarea
                       rows={3}
@@ -281,6 +319,11 @@ export function ApprovalCenter({ user, initialApprovalId, onOpenContent, onDataC
                       </div>
                     )}
                     {selected.comments && <div className="italic text-[#2D332E]">"{selected.comments}"</div>}
+                    {selected.creativeRubric && (
+                      <div className="text-[11px] font-mono text-[#244536]">
+                        Rubrik Kreatif: {selected.creativeRubric.average}/5 (Kejelasan {selected.creativeRubric.clarity}, Filosofi {selected.creativeRubric.philosophyFit}, Kehangatan {selected.creativeRubric.emotionalWarmth}, Orisinalitas {selected.creativeRubric.originality})
+                      </div>
+                    )}
                   </div>
                 )}
               </>

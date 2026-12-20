@@ -930,6 +930,20 @@ try {
     assert.equal(hit429, true, 'Auth rate limiter must trigger 429 after 25 requests');
   });
 
+  await runCase('Governance: Capability Registry blocks unauthorized agent-to-jobType assignment', async () => {
+    const denied = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        jobType: 'CONSTITUTIONAL_REVIEW',
+        assignedAgentCode: 'AH-05',
+        input: { title: 'Test', script: 'Test' },
+      }),
+    });
+    assert.equal(denied.status, 400);
+    assert.ok(String(denied.body.error.message).includes('CAPABILITY_DENIED'));
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();
