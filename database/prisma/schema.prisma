@@ -1,0 +1,307 @@
+// AMANHARINI Workforce OS v1.0 — Authoritative PostgreSQL Schema Contract
+// Target Runtime: PostgreSQL 16+ (optional pgvector extension for semantic knowledge retrieval)
+// Environment Separation: Marketing Operations (Env B) & AI Workspace (Env C) ONLY.
+// NO tables or foreign keys to Consumer Product Personal Journal Data (Env A).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  displayName     String     @map("display_name")
+  passwordHash    String     @map("password_hash")
+  identitySubject String?    @unique @map("identity_subject")
+  status          String     @default("ACTIVE") // ACTIVE | DISABLED
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  userRoles       UserRole[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        String     @unique // OWNER | ADMINISTRATOR | EDITORIAL_MANAGER | CREATIVE_CONTRIBUTOR | REVIEWER | VIEWER
+  name        String
+  description String
+  permissions String[]
+  userRoles   UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Agent {
+  id             String               @id @default(uuid()) @db.Uuid
+  agentCode      String               @unique @map("agent_code") // AH-00 .. AH-07
+  name           String
+  mission        String
+  runtime        String               @default("HERMES")
+  status         String               @default("INACTIVE") // ACTIVE | INACTIVE | DISABLED | ERROR
+  activeConfigId String?              @map("active_config_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  configs        AgentConfigVersion[]
+  jobs           Job[]
+
+  @@map("agents")
+}
+
+model AgentConfigVersion {
+  id                   String   @id @default(uuid()) @db.Uuid
+  agentId              String   @map("agent_id") @db.Uuid
+  version              Int
+  instructions         String
+  knowledgePermissions Json     @map("knowledge_permissions")
+  toolPermissions      Json     @map("tool_permissions")
+  executionSettings    Json     @map("execution_settings")
+  constitutionVersion  String   @map("constitution_version")
+  status               String   @default("PROPOSED") // PROPOSED | APPROVED | SUPERSEDED | REJECTED
+  approvedBy           String?  @map("approved_by") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  agent                Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, version])
+  @@map("agent_config_versions")
+}
+
+model Job {
+  id               String       @id @default(uuid()) @db.Uuid
+  jobCode          String       @unique @map("job_code")
+  jobType          String       @map("job_type")
+  assignedAgentId  String       @map("assigned_agent_id") @db.Uuid
+  relatedContentId String?      @map("related_content_id") @db.Uuid
+  conversationId   String?      @map("conversation_id") @db.Uuid
+  workflowCode     String       @default("WF-02") @map("workflow_code")
+  status           String       @default("QUEUED") // QUEUED | RUNNING | COMPLETED | FAILED | WAITING_INPUT | WAITING_APPROVAL | CANCELLED
+  priority         String       @default("NORMAL")
+  inputPayload     Json         @map("input_payload")
+  outputPayload    Json?        @map("output_payload")
+  idempotencyKey   String?      @unique @map("idempotency_key")
+  correlationId    String       @map("correlation_id") @db.Uuid
+  createdBy        String       @map("created_by") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  assignedAgent    Agent        @relation(fields: [assignedAgentId], references: [id])
+  attempts         JobAttempt[]
+  events           JobEvent[]
+
+  @@map("jobs")
+}
+
+model JobAttempt {
+  id                  String    @id @default(uuid()) @db.Uuid
+  jobId               String    @map("job_id") @db.Uuid
+  attemptNumber       Int       @map("attempt_number")
+  workflowExecutionId String?   @map("workflow_execution_id")
+  startedAt           DateTime  @default(now()) @map("started_at") @db.Timestamptz
+  completedAt         DateTime? @map("completed_at") @db.Timestamptz
+  status              String
+  errorCode           String?   @map("error_code")
+  errorDetails        Json?     @map("error_details")
+  job                 Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, attemptNumber])
+  @@map("job_attempts")
+}
+
+model JobEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  jobId      String   @map("job_id") @db.Uuid
+  eventType  String   @map("event_type")
+  actorType  String   @map("actor_type") // HUMAN | AGENT | SYSTEM
+  actorId    String   @map("actor_id")
+  payload    Json
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("job_events")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  eventType     String    @map("event_type")
+  payload       Json
+  correlationId String    @map("correlation_id") @db.Uuid
+  dispatchedAt  DateTime? @map("dispatched_at") @db.Timestamptz
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("outbox_events")
+}
+
+model ContentItem {
+  id               String                 @id @default(uuid()) @db.Uuid
+  contentCode      String                 @unique @map("content_code")
+  title            String
+  pillar           String // GOODNESS_WE_DO | GOODNESS_WE_RECEIVE | GOODNESS_WE_WITNESS | GOODNESS_WE_REALIZE
+  theme            String? // LIFE_AS_IT_IS | REFLECTION_AND_AWARENESS
+  series           String // Little Goodness | Life, As It Is | A Moment to Notice | Remembering What Matters | Behind amanharini
+  format           String // SHORT_VIDEO | CAROUSEL | CAPTION | VOICE_OVER | ARTICLE | LANDING_PAGE
+  status           String                 @default("IDEA")
+  campaignId       String?                @map("campaign_id") @db.Uuid
+  ownerAgent       String?                @map("owner_agent")
+  currentVersionId String?                @map("current_version_id") @db.Uuid
+  createdBy        String                 @map("created_by") @db.Uuid
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+  versions         ContentVersion[]
+  reviews          ConstitutionalReview[]
+
+  @@map("content_items")
+}
+
+model ContentVersion {
+  id                  String      @id @default(uuid()) @db.Uuid
+  contentId           String      @map("content_id") @db.Uuid
+  versionNumber       Int         @map("version_number")
+  title               String
+  script              String
+  caption             String
+  researchBrief       String?     @map("research_brief")
+  creativeNotes       Json        @map("creative_notes")
+  sourceReferences    Json        @map("source_references")
+  constitutionVersion String      @map("constitution_version")
+  contentHash         String      @map("content_hash")
+  createdByAgent      String?     @map("created_by_agent")
+  createdByUser       String?     @map("created_by_user") @db.Uuid
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  content             ContentItem @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, versionNumber])
+  @@map("content_versions")
+}
+
+model ConstitutionalReview {
+  id                  String      @id @default(uuid()) @db.Uuid
+  reviewCode          String      @unique @map("review_code")
+  contentId           String      @map("content_id") @db.Uuid
+  contentVersion      Int         @map("content_version")
+  reviewerAgent       String      @default("AH-01") @map("reviewer_agent")
+  constitutionVersion String      @map("constitution_version")
+  decision            String // ACCEPT | REVISE | REJECT
+  alignment           String // FULL | PARTIAL | MISALIGNED
+  issues              Json
+  recommendations     Json
+  humanReviewRequired Boolean     @default(true) @map("human_review_required")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  content             ContentItem @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@map("constitutional_reviews")
+}
+
+model Approval {
+  id            String    @id @default(uuid()) @db.Uuid
+  approvalCode  String    @unique @map("approval_code")
+  approvalType  String    @map("approval_type") // EDITORIAL | PRODUCTION | PUBLICATION | GOVERNANCE
+  targetType    String    @map("target_type") // CONTENT | AGENT_CONFIG | KNOWLEDGE | CAMPAIGN
+  targetId      String    @map("target_id") @db.Uuid
+  targetCode    String    @map("target_code")
+  targetVersion Int       @map("target_version")
+  targetHash    String    @map("target_hash")
+  status        String    @default("PENDING") // PENDING | APPROVED | REVISION_REQUESTED | REJECTED | INVALIDATED
+  decision      String?
+  approvedBy    String?   @map("approved_by") @db.Uuid
+  decidedAt     DateTime? @map("decided_at") @db.Timestamptz
+  comments      String?
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("approvals")
+}
+
+model KnowledgeDocument {
+  id               String             @id @default(uuid()) @db.Uuid
+  documentCode     String             @unique @map("document_code")
+  collectionCode   String             @map("collection_code") // KB-01 .. KB-08
+  title            String
+  accessLevel      String             @default("INTERNAL") @map("access_level")
+  currentVersionId String?            @map("current_version_id") @db.Uuid
+  status           String             @default("APPROVED")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  versions         KnowledgeVersion[]
+
+  @@map("knowledge_documents")
+}
+
+model KnowledgeVersion {
+  id            String            @id @default(uuid()) @db.Uuid
+  documentId    String            @map("document_id") @db.Uuid
+  versionNumber Int               @map("version_number")
+  versionLabel  String            @map("version_label")
+  summary       String
+  body          String
+  contentHash   String            @map("content_hash")
+  status        String            @default("DRAFT") // DRAFT | APPROVED | SUPERSEDED
+  approvedBy    String?           @map("approved_by") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  document      KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, versionNumber])
+  @@map("knowledge_versions")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  actorType     String   @map("actor_type") // HUMAN | AGENT | SYSTEM
+  actorId       String   @map("actor_id")
+  actorLabel    String   @map("actor_label")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  eventPayload  Json     @map("event_payload")
+  correlationId String   @map("correlation_id") @db.Uuid
+  occurredAt    DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+
+  @@map("audit_logs")
+}
+
+model Campaign {
+  id                     String   @id @default(uuid()) @db.Uuid
+  campaignCode           String   @unique @map("campaign_code")
+  name                   String
+  purpose                String
+  audience               String
+  coreMessage            String   @map("core_message")
+  communicationObjective String   @map("communication_objective")
+  cta                    String
+  status                 String   @default("DRAFT")
+  createdBy              String   @map("created_by") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("campaigns")
+}
+
+model LearningRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  recordCode String   @unique @map("record_code")
+  stage      String   // OBSERVATION | INSIGHT | RECOMMENDATION | APPROVED_IMPROVEMENT
+  category   String   // OPERATIONAL | EDITORIAL | CAMPAIGN
+  title      String
+  body       String
+  sourceRef  String?  @map("source_ref")
+  status     String   @default("PENDING_REVIEW")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("learning_records")
+}

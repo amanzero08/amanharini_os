@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: amanharini_workforce
+      POSTGRES_USER: workforce
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-production}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workforce -d amanharini_workforce"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: n8nio/n8n:latest
+    environment:
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      WORKFORCE_API_CALLBACK_URL: http://workforce-os:3000/api/v1/webhooks/n8n/callback
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows/n8n:/workflows:ro
+
+  hermes-runtime:
+    image: ${HERMES_IMAGE:-ghcr.io/nousresearch/hermes-agent:latest}
+    environment:
+      HERMES_API_KEY: ${HERMES_API_KEY:-}
+    ports:
+      - "8000:8000"
+    profiles: ["production"]
+
+  workforce-os:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://workforce:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/amanharini_workforce
+      HERMES_BASE_URL: http://hermes-runtime:8000
+      HERMES_API_KEY: ${HERMES_API_KEY:-}
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/amanharini-job
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      n8n:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  n8n_data:

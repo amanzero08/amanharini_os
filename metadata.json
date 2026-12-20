@@ -1,0 +1,6 @@
+{
+  "name": "amanharini Workforce OS",
+  "description": "Sistem operasi internal untuk mengoordinasikan, meninjau, dan mengelola AI Workforce amanharini dengan tata kelola berbasis konstitusi dan kendali akhir manusia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
