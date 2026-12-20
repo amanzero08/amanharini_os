@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
@@ -45,7 +46,9 @@ import {
 } from './server/orchestrator.ts';
 import { WORKFLOW_DEFINITIONS, sha256 } from './server/seed.ts';
 
-dotenv.config();
+if (!process.env.WORKFORCE_STORE_PATH) {
+  dotenv.config();
+}
 
 interface AuthedRequest extends Request {
   user?: PublicUser;
@@ -126,6 +129,7 @@ function requirePerm(perm: Permission) {
 }
 
 export async function createApp(options: { skipFrontend?: boolean } = {}) {
+  await store.init();
   const app = express();
   app.disable('x-powered-by');
   app.use(
@@ -1998,13 +2002,17 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
 
   api.post('/integrations/ping', requirePerm('integration:manage') as express.RequestHandler, async (req, res) => {
     const aReq = req as AuthedRequest;
-    const [hermesPing, n8nPing] = await Promise.all([hermesAdapter.ping(), n8nAdapter.ping()]);
+    const [pgPing, hermesPing, n8nPing] = await Promise.all([
+      store.ping(),
+      hermesAdapter.ping(),
+      n8nAdapter.ping(),
+    ]);
     const pgStatus = store.getStatus();
     const stStatus = storageAdapter.getStatus();
     res.json({
       data: {
         results: {
-          postgres: { ok: false, mode: pgStatus.mode, healthState: pgStatus.healthState, latencyMs: null, message: pgStatus.detail },
+          postgres: pgPing,
           hermes: hermesPing,
           n8n: n8nPing,
           storage: { ok: false, mode: stStatus.mode, healthState: stStatus.healthState, latencyMs: null, message: stStatus.detail },
@@ -2194,7 +2202,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
 
 const isDirectEntry =
   typeof process.argv[1] === 'string' &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectEntry) {
   createApp()

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import pg from 'pg';
 import type {
   Agent,
   AgentConfigVersion,
@@ -12,6 +13,7 @@ import type {
   ContentVersion,
   Conversation,
   ConversationMessage,
+  IntegrationServiceStatus,
   Job,
   JobAttempt,
   JobEvent,
@@ -48,7 +50,7 @@ export interface SessionRecord {
 
 export interface StoreState {
   schemaVersion: string;
-  mode: 'SIMULATED_DEV';
+  mode: 'SIMULATED_DEV' | 'LIVE';
   counters: {
     job: number;
     content: number;
@@ -171,41 +173,208 @@ function createInitialState(): StoreState {
   };
 }
 
+function safePostgresSummary(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    const db = u.pathname.replace(/^\//, '') || 'postgres';
+    const port = u.port ? `:${u.port}` : '';
+    return `${u.hostname}${port}/${db}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Persistence Adapter preserving PostgreSQL contract boundaries.
+ * When DATABASE_URL is configured, persists state to PostgreSQL via `pg`.
  * When DATABASE_URL is absent, operates strictly in isolated SIMULATED_DEV mode
  * backed by a local JSON file (never Firebase/Firestore).
  */
 class WorkforceStoreAdapter {
   private state: StoreState;
-  private readonly isPostgresConfigured: boolean;
+  private pool: pg.Pool | null = null;
+  private persistQueue: Promise<void> = Promise.resolve();
+  private lastCheckedAt: string | null = null;
+  private lastLatencyMs: number | null = null;
+  private lastError: string | null = null;
+  private lastConnected = false;
 
   constructor() {
-    this.isPostgresConfigured = Boolean(process.env.DATABASE_URL?.trim());
-    this.state = this.load();
+    this.state = this.loadLocal();
   }
 
-  public getStatus() {
-    const configured = Boolean(process.env.DATABASE_URL?.trim());
+  private getDatabaseUrl(): string {
+    if (process.env.WORKFORCE_STORE_PATH?.trim()) return '';
+    return (process.env.DATABASE_URL ?? '').trim();
+  }
+
+  private ensurePool(): pg.Pool | null {
+    const dbUrl = this.getDatabaseUrl();
+    if (!dbUrl) return null;
+    if (!this.pool) {
+      this.pool = new pg.Pool({
+        connectionString: dbUrl,
+        max: 5,
+        connectionTimeoutMillis: 5000,
+      });
+    }
+    return this.pool;
+  }
+
+  public async init(): Promise<void> {
+    const pool = this.ensurePool();
+    if (!pool) {
+      this.state = this.loadLocal();
+      this.state.mode = 'SIMULATED_DEV';
+      this.lastConnected = false;
+      this.lastError = null;
+      return;
+    }
+
+    const started = Date.now();
+    try {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS workforce_os_state (
+          id TEXT PRIMARY KEY,
+          schema_version TEXT NOT NULL DEFAULT '1.0',
+          state JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      const res = await pool.query<{ state: StoreState }>(
+        'SELECT state FROM workforce_os_state WHERE id = $1 LIMIT 1',
+        ['primary']
+      );
+      this.lastCheckedAt = new Date().toISOString();
+      this.lastLatencyMs = Math.max(Date.now() - started, 1);
+      this.lastConnected = true;
+      this.lastError = null;
+
+      if (res.rows.length > 0 && res.rows[0]?.state?.schemaVersion === '1.0') {
+        const loaded = res.rows[0].state;
+        if (!Array.isArray(loaded.processedCallbacks)) loaded.processedCallbacks = [];
+        if (!Array.isArray(loaded.notifications)) loaded.notifications = [];
+        loaded.mode = 'LIVE';
+        this.state = loaded;
+      } else {
+        // Seed initial state (or import existing local dev store if present)
+        const initial = this.loadLocal();
+        initial.mode = 'LIVE';
+        this.state = initial;
+        await this.writeToPostgres(initial);
+      }
+    } catch (err) {
+      this.lastCheckedAt = new Date().toISOString();
+      this.lastLatencyMs = Math.max(Date.now() - started, 1);
+      this.lastConnected = false;
+      this.lastError = err instanceof Error ? err.message : 'Gagal terhubung ke PostgreSQL.';
+    }
+  }
+
+  private async writeToPostgres(state: StoreState): Promise<void> {
+    const pool = this.ensurePool();
+    if (!pool) return;
+    await pool.query(
+      `INSERT INTO workforce_os_state (id, schema_version, state, updated_at)
+       VALUES ($1, $2, $3::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         schema_version = EXCLUDED.schema_version,
+         state = EXCLUDED.state,
+         updated_at = NOW()`,
+      ['primary', state.schemaVersion, JSON.stringify(state)]
+    );
+  }
+
+  public getStatus(): IntegrationServiceStatus {
+    const dbUrl = this.getDatabaseUrl();
+    const configured = Boolean(dbUrl);
+    if (!configured) {
+      return {
+        name: 'PostgreSQL Database',
+        configured: false,
+        connected: false,
+        mode: 'SIMULATED_DEV',
+        healthState: 'DEVELOPMENT_MODE',
+        requiredEnvVars: ['DATABASE_URL'],
+        missingEnvVars: ['DATABASE_URL'],
+        endpointSummary: null,
+        lastCheckedAt: this.lastCheckedAt,
+        lastLatencyMs: null,
+        lastError: null,
+        detail:
+          'DATABASE_URL belum diatur. Menggunakan penyimpanan pengembangan lokal terisolasi (SIMULATED_DEV) dengan kontrak yang kompatibel dengan skema PostgreSQL.',
+      };
+    }
+
+    const summary = safePostgresSummary(dbUrl);
     return {
       name: 'PostgreSQL Database',
-      configured,
-      connected: false,
-      mode: 'SIMULATED_DEV' as const,
-      healthState: configured ? ('DISCONNECTED' as const) : ('DEVELOPMENT_MODE' as const),
+      configured: true,
+      connected: this.lastConnected,
+      mode: 'LIVE',
+      healthState: this.lastConnected ? 'CONNECTED' : 'DISCONNECTED',
       requiredEnvVars: ['DATABASE_URL'],
-      missingEnvVars: configured ? [] : ['DATABASE_URL'],
-      endpointSummary: configured ? 'PostgreSQL (Prisma schema ready)' : null,
-      lastCheckedAt: null,
-      lastLatencyMs: null,
-      lastError: configured ? 'Driver Prisma/PostgreSQL runtime belum diaktifkan pada server Node.js ini.' : null,
-      detail: configured
-        ? 'DATABASE_URL terdeteksi, namun driver Prisma/PostgreSQL runtime tidak aktif di lingkungan pratinjau. Skema PostgreSQL tersedia di database/prisma/schema.prisma.'
-        : 'DATABASE_URL belum diatur. Menggunakan penyimpanan pengembangan lokal terisolasi (SIMULATED_DEV) dengan kontrak yang kompatibel dengan skema Prisma PostgreSQL.',
+      missingEnvVars: [],
+      endpointSummary: summary,
+      lastCheckedAt: this.lastCheckedAt,
+      lastLatencyMs: this.lastLatencyMs,
+      lastError: this.lastError,
+      detail: this.lastConnected
+        ? `Terhubung ke PostgreSQL (${summary ?? 'configured'}) menggunakan driver pg.`
+        : `DATABASE_URL terkonfigurasi (${summary ?? 'invalid'}), namun koneksi PostgreSQL belum terverifikasi atau terputus.`,
     };
   }
 
-  private load(): StoreState {
+  public async ping(): Promise<{
+    ok: boolean;
+    mode: 'LIVE' | 'SIMULATED_DEV';
+    healthState: 'CONNECTED' | 'DISCONNECTED' | 'DEVELOPMENT_MODE';
+    latencyMs: number | null;
+    message: string;
+  }> {
+    this.lastCheckedAt = new Date().toISOString();
+    const pool = this.ensurePool();
+    if (!pool) {
+      this.lastConnected = false;
+      this.lastLatencyMs = null;
+      this.lastError = null;
+      return {
+        ok: true,
+        mode: 'SIMULATED_DEV',
+        healthState: 'DEVELOPMENT_MODE',
+        latencyMs: null,
+        message: 'DATABASE_URL belum diatur; berjalan dalam mode SIMULATED_DEV lokal.',
+      };
+    }
+
+    const started = Date.now();
+    try {
+      await pool.query('SELECT 1');
+      this.lastLatencyMs = Math.max(Date.now() - started, 1);
+      this.lastConnected = true;
+      this.lastError = null;
+      return {
+        ok: true,
+        mode: 'LIVE',
+        healthState: 'CONNECTED',
+        latencyMs: this.lastLatencyMs,
+        message: `Koneksi PostgreSQL berhasil diverifikasi (${this.lastLatencyMs} ms).`,
+      };
+    } catch (err) {
+      this.lastLatencyMs = Math.max(Date.now() - started, 1);
+      this.lastConnected = false;
+      this.lastError = err instanceof Error ? err.message : 'Gagal terhubung ke PostgreSQL.';
+      return {
+        ok: false,
+        mode: 'LIVE',
+        healthState: 'DISCONNECTED',
+        latencyMs: this.lastLatencyMs,
+        message: `Koneksi PostgreSQL gagal: ${this.lastError}`,
+      };
+    }
+  }
+
+  private loadLocal(): StoreState {
     const { file } = resolveStorePaths();
     try {
       if (fs.existsSync(file)) {
@@ -221,11 +390,11 @@ class WorkforceStoreAdapter {
       // Fall through to fresh state
     }
     const fresh = createInitialState();
-    this.persist(fresh);
+    this.persistLocal(fresh);
     return fresh;
   }
 
-  private persist(state: StoreState): void {
+  private persistLocal(state: StoreState): void {
     const { dir, file } = resolveStorePaths();
     try {
       if (!fs.existsSync(dir)) {
@@ -237,6 +406,19 @@ class WorkforceStoreAdapter {
     } catch {
       // Keep in-memory state if filesystem is read-only
     }
+  }
+
+  private persist(state: StoreState): void {
+    if (this.getDatabaseUrl()) {
+      const snapshot = JSON.parse(JSON.stringify(state)) as StoreState;
+      this.persistQueue = this.persistQueue
+        .then(() => this.writeToPostgres(snapshot))
+        .catch((err) => {
+          this.lastError = err instanceof Error ? err.message : 'Gagal menyimpan state ke PostgreSQL.';
+        });
+      return;
+    }
+    this.persistLocal(state);
   }
 
   public read(): Readonly<StoreState> {

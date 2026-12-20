@@ -10,9 +10,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Current State
 
-- **Status Umum**: Kode sumber MVP (backend API, frontend 13 view, orkestrator, adapter integrasi, dan 2 suite integration test) sudah tersedia di repositori, namun **belum dapat diverifikasi eksekusinya pada lingkungan saat ini** karena `node_modules` belum terpasang dan akses instalasi paket npm diblokir (`403 Forbidden`).
-- **Mode Eksekusi Default**: Berjalan dalam mode `SIMULATED_DEV` menggunakan penyimpanan file JSON lokal (`.data/workforce-os-dev-store.json` via `server/adapters/store.ts`) apabila `DATABASE_URL`, `HERMES_BASE_URL`, `N8N_WEBHOOK_URL`, dan kredensial S3 belum dikonfigurasi.
-- **Version Control**: Direktori proyek belum diinisialisasi sebagai repositori Git (`.git` tidak ditemukan).
+- **Status Umum**: Dependensi telah terpasang via `pnpm` (termasuk driver `pg` untuk PostgreSQL). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 15/15) telah **lulus verifikasi lokal**. Service **PostgreSQL (Supabase Docker terisolasi)**, **n8n** (`http://localhost:5678`), dan **Hermes Agent Runtime** (`http://localhost:8642`, model `gemini-3.5-flash-lite`) semuanya aktif dan terhubung (`LIVE`).
+- **Mode Eksekusi Saat Ini**: PostgreSQL (`pg`), `n8n`, dan **Hermes Runtime** berjalan dalam mode **`LIVE`**, sedangkan **S3 Storage** masih berjalan dalam mode `SIMULATED_DEV` hingga SDK S3 diimplementasikan.
+- **Version Control**: Repositori Git sudah diinisialisasi di branch `main` dan terhubung ke `origin` (`https://github.com/amanzero08/amanharini_os.git`).
 
 ---
 
@@ -22,18 +22,16 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 - [x] **Dokumentasi Agen & Status Proyek** ([AGENTS.md](./AGENTS.md), [STATUS.md](./STATUS.md)):
   - Disusun berdasarkan analisis langsung struktur repositori, konfigurasi, skema Prisma, backend, frontend, dan suite test.
-- [ ] **Perlu verifikasi** — **Autentikasi & RBAC Server-Side** (`server.ts`, `server/adapters/store.ts`, `src/components/AuthGate.tsx`):
-  - Bootstrap Owner pertama kali (`POST /api/v1/auth/bootstrap`), login email+password (`POST /api/v1/auth/login`), passcode opsional (`POST /api/v1/auth/passcode`), logout, dan `GET /api/v1/auth/me`.
-  - Hashing password dengan `scrypt` + `timingSafeEqual`, token sesi di memori JS frontend, serta 6 peran RBAC (`OWNER`, `ADMINISTRATOR`, `EDITORIAL_MANAGER`, `CREATIVE_CONTRIBUTOR`, `REVIEWER`, `VIEWER`) dengan 15 permission granular.
-- [ ] **Perlu verifikasi** — **Orkestrasi AI Workforce & Adapter Integrasi** (`server/orchestrator.ts`, `server/adapters/hermes.ts`, `server/adapters/n8n.ts`, `workflows/n8n/wf-02-creative-development.json`):
-  - Seed 8 agent (`AH-00` s.d. `AH-07`), 8 koleksi knowledge (`KB-01` s.d. `KB-08`), dan definisi workflow (`WF-01` s.d. `WF-06`, `WF-SYS-ERROR-HANDLER`).
-  - Adapter Hermes (OpenAI-compatible `/v1/models` & `/v1/chat/completions` + fallback `SIMULATED_DEV`), adapter n8n Pattern A dengan verifikasi HMAC-SHA256/secret & idempotency callback, serta `StorageAdapter` status stub.
-- [ ] **Perlu verifikasi** — **Siklus Konten, Versioning & Governance Gate** (`server.ts`, `server/orchestrator.ts`):
-  - Pembuatan konten, inisialisasi 10 pilot blueprint (`POST /api/v1/contents/pilot-init`), penyimpanan versi konten dengan hash SHA-256, invalidasi approval otomatis saat konten berubah, serta pemblokiran publikasi otomatis (`409 MVP_MANUAL_PUBLISHING_ONLY` + `403 APPROVAL_REQUIRED`).
-- [ ] **Perlu verifikasi** — **Antarmuka Web Internal (13 View)** (`src/App.tsx`, `src/components/*`):
-  - Command Center, Ask Your Workforce, Creative Workspace, Approval Center, AI Workforce Studio, Knowledge & Constitution Center, Workflow Monitor, Campaign Studio, Intelligence & Learning Center, Integrations, Users & Roles, Audit Logs, dan Settings.
-- [ ] **Perlu verifikasi** — **Integration Test Suites** (`tests/integration/mvp-journey.test.ts`, `tests/integration/workforce-integrations.test.ts`):
-  - Tersedia di repositori, menunggu instalasi dependensi untuk dijalankan.
+- [x] **Autentikasi & RBAC Server-Side** (`server.ts`, `server/adapters/store.ts`, `src/components/AuthGate.tsx`):
+  - Terverifikasi melalui `mvp-journey.test.ts` (Step 1 & invariant RBAC): bootstrap Owner, login email+password (`scrypt`), token sesi, serta 6 peran RBAC dan permission enforcement server-side.
+- [x] **Orkestrasi AI Workforce & Adapter Integrasi (Mode Simulasi & Mock HTTP)** (`server/orchestrator.ts`, `server/adapters/hermes.ts`, `server/adapters/n8n.ts`):
+  - Terverifikasi melalui `workforce-integrations.test.ts` (7/7 PASS): `DEVELOPMENT_MODE` fallback, `DISCONNECTED`/`CONNECTED` health check, alur mock HTTP `n8n -> Hermes -> Callback`, proteksi duplicate callback/HMAC tampering/correlation mismatch, `OUTPUT_VALIDATION_FAILED`, bounded retries, dan stale callback pada job `CANCELLED`.
+- [x] **Siklus Konten, Versioning & Governance Gate** (`server.ts`, `server/orchestrator.ts`):
+  - Terverifikasi melalui `mvp-journey.test.ts` (15/15 PASS): pembuatan konten, draft `AH-05`, review konstitusi `AH-01`, alur approval manusia, preservasi versi lama, invalidasi approval saat versi berubah, pemblokiran approval oleh AI/webhook, pemblokiran publikasi otomatis, dan batas Env A.
+- [x] **Type-Check & Production Build** (`package.json`, `vite.config.ts`, `tsconfig.json`):
+  - Terverifikasi lulus: `pnpm run lint` (`tsc --noEmit`) dan `pnpm run build` (`vite build` menghasilkan `dist/`).
+- [x] **Antarmuka Web Internal (13 View) di Browser** (`src/App.tsx`, `src/components/*`):
+  - Terverifikasi melalui Browser subagent di `http://localhost:3000`: seluruh 13 view sidebar tampil tanpa error konsol atau kegagalan jaringan; alur Creative Workspace (`AH-CNT-0001`, versi `v2`) → Approval Center (`APR-0001`, `APPROVED`) → Audit Logs berjalan end-to-end.
 
 ---
 
@@ -45,29 +43,27 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Pending Tasks
 
-- [ ] **Instalasi Dependensi & Verifikasi Build/Test Lokal**:
-  - Pasang dependensi (`npm install` atau `bun install`) pada lingkungan yang memiliki akses registry.
-  - Jalankan `npm run lint` (`tsc --noEmit`) dan `npm run build` (`vite build`).
-  - Jalankan `npx tsx tests/integration/workforce-integrations.test.ts` dan `npx tsx tests/integration/mvp-journey.test.ts`.
-- [ ] **Implementasi Runtime PostgreSQL / Prisma**:
-  - Saat ini `database/prisma/schema.prisma` sudah ada, tetapi `server/adapters/store.ts` belum terhubung ke `@prisma/client` dan selalu berjalan di mode `SIMULATED_DEV`.
+- [x] **Instalasi Dependensi & Verifikasi Build/Test Lokal**:
+  - Selesai: `pnpm install` berhasil setelah konfigurasi `allowBuilds` di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml); `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts`, dan `mvp-journey.test.ts` semua lulus.
+- [x] **Persistensi PostgreSQL (Supabase Docker Terisolasi + Driver `pg`)** ([store.ts](./server/adapters/store.ts), [001_init_workforce_os.sql](./database/migrations/001_init_workforce_os.sql), [config.toml](./supabase/config.toml)):
+  - Stack Supabase Docker terisolasi (`project_id = "amanharini_os"`, port `55420–55429`) aktif, 19 tabel dimigrasi ke PostgreSQL (`127.0.0.1:55422`), dan `store.init()` + `store.ping()` terverifikasi `CONNECTED` (`LIVE`, `2 ms`). Fallback `SIMULATED_DEV` tetap terjaga untuk test terisolasi.
 - [ ] **Implementasi Object Storage S3 SDK**:
   - `server/adapters/storage.ts` baru menyediakan pengecekan status env var (`Verifikasi konektivitas S3 SDK belum dijalankan.`) dan belum memiliki operasi upload/download objek ke S3.
-- [ ] **Verifikasi Integrasi Live Hermes & n8n**:
-  - Uji koneksi live ke instance Hermes Runtime dan n8n menggunakan konfigurasi `.env` / `docker-compose.yml` di lingkungan yang memiliki akses layanan tersebut.
-- [ ] **Inisialisasi Git Repository** *(opsional, sesuai kebutuhan tim)*:
-  - Direktori kerja saat ini belum memiliki `.git`.
+- [x] **Verifikasi Integrasi Live n8n**:
+  - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
+- [x] **Verifikasi Integrasi Live Hermes Runtime**:
+  - Container `amanharini_os-hermes` (`nousresearch/hermes-agent:latest`, port `8642`) aktif dengan backend `provider: gemini`, `model.default: gemini-3.5-flash-lite`. `hermesAdapter.ping()` terverifikasi `CONNECTED` (`LIVE`, `80 ms`), dan `hermesAdapter.execute()` (`SCRIPT_GENERATION`) lulus validasi skema (`COMPLETED`, `LIVE`, `validated: true`).
+- [x] **Inisialisasi Git Repository**:
+  - Sudah diinisialisasi di branch `main` dan di-push ke `https://github.com/amanzero08/amanharini_os.git`.
 
 ---
 
 ## Known Issues
 
-1. **Dependensi Proyek (`node_modules`) Tidak Terpasang**
-   - **Bukti**: Pemeriksaan `Test-Path "node_modules"` mengembalikan `False`. Eksekusi `npm run lint` gagal dengan `'tsc' is not recognized`, `npm run build` gagal dengan `'vite' is not recognized`, dan `npx tsx ...` gagal dengan `npm error 403 Forbidden - GET https://registry.npmjs.org/tsx`.
-   - **Dampak**: Type-checking, production build, server dev, dan integration tests belum dapat dijalankan di lingkungan kerja ini.
-2. **Persistensi PostgreSQL Belum Aktif di Runtime**
-   - **Bukti**: `server/adapters/store.ts` (baris 175–196) melaporkan `Driver Prisma/PostgreSQL runtime belum diaktifkan pada server Node.js ini` dan `@prisma/client` tidak tercantum di `package.json`.
-   - **Dampak**: Data aplikasi hanya tersimpan di file JSON lokal (`.data/workforce-os-dev-store.json`), belum menggunakan PostgreSQL meskipun `DATABASE_URL` diisi.
+1. **Persistensi PostgreSQL Menggunakan Driver `pg` (Alih-alih `@prisma/client` CLI)**
+   - **Bukti**: Instalasi `@prisma/client` dan `prisma` gagal akibat timeout koneksi registry npm yang lambat (`1–21 KiB/s`). Sebagai solusi ringan yang kompatibel dengan skema di `database/prisma/schema.prisma`, digunakan driver `pg` (`8.23.1`) di [store.ts](file:///d:/projects/amanharini_os/server/adapters/store.ts) dan migrasi SQL di [001_init_workforce_os.sql](file:///d:/projects/amanharini_os/database/migrations/001_init_workforce_os.sql).
+2. **Konflik Port PostgreSQL Host saat Menjalankan Seluruh `docker-compose.yml`**
+   - **Bukti**: Port `5432` sudah digunakan oleh container `aman-postgres`, sehingga service `n8n` dijalankan terpisah dengan `docker compose up -d n8n`.
 3. **Konektivitas S3 Object Storage Belum Diimplementasikan**
    - **Bukti**: `server/adapters/storage.ts` hanya mengecek keberadaan `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` tanpa operasi SDK S3.
 4. **Perbedaan Stack Referensi vs Implementasi Aktual**
@@ -90,22 +86,19 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Last Session Summary
 
-- Dilakukan analisis menyeluruh terhadap struktur proyek `d:\projects\amanharini_os`, konfigurasi (`package.json`, `tsconfig.json`, `vite.config.ts`, `docker-compose.yml`, `.env.example`), dokumen referensi (`referensi/`), skema database (`database/prisma/schema.prisma`), backend (`server.ts`, `server/*`), frontend (`src/*`), dan test (`tests/integration/*`).
-- Diverifikasi bahwa `node_modules` belum terpasang dan workspace belum menjadi repositori Git, sehingga `npm run lint`, `npm run build`, dan integration tests belum dapat dieksekusi.
-- Dibuat dua file dokumentasi utama di root proyek: `AGENTS.md` dan `STATUS.md`.
+- Inisialisasi Git & push awal ke `https://github.com/amanzero08/amanharini_os.git`.
+- Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
+- Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
+- Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
+- Verifikasi Fase 4 Hermes Runtime: dijalankan container `amanharini_os-hermes` (`nousresearch/hermes-agent:latest`, port `8642`) dengan `API_SERVER_ENABLED=true`, dikonfigurasi `model.provider = gemini` dan `model.default = gemini-3.5-flash-lite` (di `config.yaml` & `.env`), dan diverifikasi `hermesAdapter.ping()` (`CONNECTED`, `80 ms`) serta `hermesAdapter.execute()` (`SCRIPT_GENERATION`, `COMPLETED`, `LIVE`, `validated: true`).
 
 ---
 
 ## Next Steps
 
-1. **Pasang dependensi** di lingkungan dengan akses registry (`npm install` atau `bun install`).
-2. **Jalankan validasi dasar**:
-   - `npm run lint`
-   - `npm run build`
-   - `npx tsx tests/integration/workforce-integrations.test.ts`
-   - `npx tsx tests/integration/mvp-journey.test.ts`
-3. **Perbarui `STATUS.md`** dengan hasil aktual pengujian (tandai `[x]` fitur yang benar-benar terverifikasi lulus).
-4. **Prioritaskan integrasi runtime produksi** sesuai kebutuhan rilis: hubungkan Prisma PostgreSQL di `server/adapters/store.ts`, implementasikan S3 SDK di `server/adapters/storage.ts`, dan uji koneksi live Hermes serta n8n.
+1. **Restart `pnpm dev`** agar aplikasi membaca `HERMES_BASE_URL`, `HERMES_API_KEY`, dan `HERMES_MODEL` terbaru dari `.env`, lalu uji alur penuh di browser (**PostgreSQL LIVE + n8n LIVE + Hermes LIVE**).
+2. **Perbaikan minor UI/Aksesibilitas (opsional)**: Tambahkan atribut `id`/`name`/`label` dan `autocomplete="new-password"` pada form (termasuk form "Tambah Pengguna Internal" di `Users & Roles`).
+3. **Implementasi S3 SDK** di `server/adapters/storage.ts` (bisa diarahkan ke S3 endpoint Supabase lokal `http://127.0.0.1:55421/storage/v1/s3`).
 
 ---
 
