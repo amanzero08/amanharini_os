@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { syncStateInTransaction } from './postgresSync.ts';
+import { logger } from '../lib/logger.ts';
 import type {
   Agent,
   AgentConfigVersion,
@@ -256,6 +258,7 @@ class WorkforceStoreAdapter {
         if (!Array.isArray(loaded.notifications)) loaded.notifications = [];
         loaded.mode = 'LIVE';
         this.state = loaded;
+        await this.writeToPostgres(loaded);
       } else {
         // Seed initial state (or import existing local dev store if present)
         const initial = this.loadLocal();
@@ -268,21 +271,18 @@ class WorkforceStoreAdapter {
       this.lastLatencyMs = Math.max(Date.now() - started, 1);
       this.lastConnected = false;
       this.lastError = err instanceof Error ? err.message : 'Gagal terhubung ke PostgreSQL.';
+      logger.error('POSTGRES_INIT_FAILED', { details: { message: this.lastError } });
     }
   }
 
   private async writeToPostgres(state: StoreState): Promise<void> {
     const pool = this.ensurePool();
     if (!pool) return;
-    await pool.query(
-      `INSERT INTO workforce_os_state (id, schema_version, state, updated_at)
-       VALUES ($1, $2, $3::jsonb, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         schema_version = EXCLUDED.schema_version,
-         state = EXCLUDED.state,
-         updated_at = NOW()`,
-      ['primary', state.schemaVersion, JSON.stringify(state)]
-    );
+    await syncStateInTransaction(pool, state);
+  }
+
+  public async flush(): Promise<void> {
+    await this.persistQueue;
   }
 
   public getStatus(): IntegrationServiceStatus {
@@ -415,6 +415,7 @@ class WorkforceStoreAdapter {
         .then(() => this.writeToPostgres(snapshot))
         .catch((err) => {
           this.lastError = err instanceof Error ? err.message : 'Gagal menyimpan state ke PostgreSQL.';
+          logger.error('POSTGRES_SYNC_FAILED', { details: { message: this.lastError } });
         });
       return;
     }

@@ -51,8 +51,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 - [x] **Instalasi Dependensi & Verifikasi Build/Test Lokal**:
   - Selesai: `pnpm install` berhasil setelah konfigurasi `allowBuilds` di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml); `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts`, dan `mvp-journey.test.ts` semua lulus.
-- [x] **Persistensi PostgreSQL (Supabase Docker Terisolasi + Driver `pg`)** ([store.ts](./server/adapters/store.ts), [001_init_workforce_os.sql](./database/migrations/001_init_workforce_os.sql), [config.toml](./supabase/config.toml)):
-  - Stack Supabase Docker terisolasi (`project_id = "amanharini_os"`, port `55420–55429`) aktif, 19 tabel dimigrasi ke PostgreSQL (`127.0.0.1:55422`), dan `store.init()` + `store.ping()` terverifikasi `CONNECTED` (`LIVE`, `2 ms`). Fallback `SIMULATED_DEV` tetap terjaga untuk test terisolasi.
+- [x] **Phase 3 Persistensi Relasional PostgreSQL & Transaksi Atomik** ([002_relational_tables_and_indexes.sql](./database/migrations/002_relational_tables_and_indexes.sql), [postgresSync.ts](./server/adapters/postgresSync.ts), [store.ts](./server/adapters/store.ts)):
+  - Ditambahkan tabel relasional & indeks lengkap (`user_sessions`, `conversations`, `conversation_messages`, `workflow_runs`, `processed_callbacks`, `user_notifications`, `assets`, `execution_plans`).
+  - Setiap mutasi di mode `LIVE` kini disinkronkan secara atomik (`BEGIN ... COMMIT / ROLLBACK`) ke seluruh tabel relasional PostgreSQL + `audit_logs` append-only. Terverifikasi tersinkronisasi: `1` user, `8` agents, `8` kb_docs, `12` contents, `18` versions, `10` jobs, `55` audit_logs.
 - [ ] **Implementasi Object Storage S3 SDK**:
   - `server/adapters/storage.ts` baru menyediakan pengecekan status env var (`Verifikasi konektivitas S3 SDK belum dijalankan.`) dan belum memiliki operasi upload/download objek ke S3.
 - [x] **Verifikasi Integrasi Live n8n**:
@@ -96,15 +97,15 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Commit & push Phase 1 (`5f3ceeb`), lalu diselesaikan **Phase 2**: rate limiter sliding-window ([rateLimit.ts](file:///d:/projects/amanharini_os/server/lib/rateLimit.ts)) & structured JSON logger ([logger.ts](file:///d:/projects/amanharini_os/server/lib/logger.ts)) di [server.ts](file:///d:/projects/amanharini_os/server.ts). Lulus `pnpm run lint`, `pnpm run build` (`658ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (17/17).
+- Commit & push Phase 2 (`a24fc8f`), lalu diselesaikan **Phase 3**: migrasi relasional [002_relational_tables_and_indexes.sql](file:///d:/projects/amanharini_os/database/migrations/002_relational_tables_and_indexes.sql) dan sinkronisasi transaksi atomik PostgreSQL ([postgresSync.ts](file:///d:/projects/amanharini_os/server/adapters/postgresSync.ts), [store.ts](file:///d:/projects/amanharini_os/server/adapters/store.ts)). Terverifikasi `1` user, `8` agents, `8` kb_docs, `12` contents, `18` versions, `10` jobs, `55` audit_logs tersimpan di tabel relasional Supabase PostgreSQL; `pnpm run lint`, `pnpm run build` (`648ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (17/17) lulus.
 
 ---
 
 ## Next Steps
 
-1. **Lanjut ke Phase 3** (Persistensi relasional PostgreSQL & transaksi atomik sesuai roadmap ADR-002).
-2. **Lanjut ke Phase 4** (Execution Plan multi-step, Capability Registry, `CANCEL_REQUESTED`, dan token/cost tracking).
-3. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
+1. **Lanjut ke Phase 4** (Execution Plan multi-step, Capability Registry, `CANCEL_REQUESTED`, dan token/cost tracking).
+2. **Lanjut ke Phase 5** (Implementasi `@aws-sdk/client-s3` di `server/adapters/storage.ts`, workflow `WF-01`/`WF-SYS-ERROR-HANDLER`, dan version diff UI).
+3. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) saat tim siap melakukan transisi arsitektur.
 
 ---
 
