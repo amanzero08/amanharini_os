@@ -43,6 +43,8 @@ export type JobType =
   | 'SCRIPT_GENERATION'
   | 'SCRIPT_REVISION'
   | 'CONSTITUTIONAL_REVIEW'
+  | 'PRODUCTION_BRIEF'
+  | 'WEEKLY_LEARNING'
   | 'WORKFLOW_SUMMARY'
   | 'STATUS_CHECK';
 
@@ -359,6 +361,14 @@ export interface ConstitutionalReview {
   createdAt: string;
 }
 
+export interface ProductionBriefOutput {
+  visual_concept: string;
+  shot_list: string[];
+  asset_checklist: string[];
+  audio_notes: string;
+  accessibility_notes: string;
+}
+
 export interface ContentItem {
   id: string;
   contentCode: string;
@@ -374,6 +384,7 @@ export interface ContentItem {
   currentVersionNumber: number;
   currentVersionId: string;
   approvalStatus: 'NONE' | 'PENDING' | 'APPROVED' | 'REVISION_REQUESTED' | 'REJECTED';
+  productionBrief?: ProductionBriefOutput | null;
   sourceNote: string;
   createdBy: string;
   createdByLabel: string;
@@ -448,7 +459,9 @@ export type CapabilityCode =
   | 'IDEATE'
   | 'WRITE_DRAFT'
   | 'REVISE_DRAFT'
-  | 'CONSTITUTIONAL_REVIEW';
+  | 'CONSTITUTIONAL_REVIEW'
+  | 'PRODUCTION_BRIEF'
+  | 'WEEKLY_LEARNING';
 
 export interface CapabilityDefinition {
   code: CapabilityCode;
@@ -500,6 +513,20 @@ export const CAPABILITY_REGISTRY: Record<CapabilityCode, CapabilityDefinition> =
     allowedAgents: ['AH-01'],
     allowedTools: ['constitution_checker'],
     riskTier: 'HIGH',
+  },
+  PRODUCTION_BRIEF: {
+    code: 'PRODUCTION_BRIEF',
+    jobTypes: ['PRODUCTION_BRIEF'],
+    allowedAgents: ['AH-06'],
+    allowedTools: ['storyboard_planner'],
+    riskTier: 'LOW',
+  },
+  WEEKLY_LEARNING: {
+    code: 'WEEKLY_LEARNING',
+    jobTypes: ['WEEKLY_LEARNING'],
+    allowedAgents: ['AH-07'],
+    allowedTools: ['learning_summarizer'],
+    riskTier: 'LOW',
   },
 };
 
@@ -751,6 +778,8 @@ export const createJobSchema = z.object({
     'SCRIPT_GENERATION',
     'SCRIPT_REVISION',
     'CONSTITUTIONAL_REVIEW',
+    'PRODUCTION_BRIEF',
+    'WEEKLY_LEARNING',
     'WORKFLOW_SUMMARY',
     'STATUS_CHECK',
   ]),
@@ -845,6 +874,8 @@ export const hermesAgentInputSchema = z.object({
     'SCRIPT_GENERATION',
     'SCRIPT_REVISION',
     'CONSTITUTIONAL_REVIEW',
+    'PRODUCTION_BRIEF',
+    'WEEKLY_LEARNING',
     'WORKFLOW_SUMMARY',
     'STATUS_CHECK',
   ]),
@@ -897,6 +928,21 @@ export const scriptOutputSchema = z.object({
   references: z.array(z.string()).default([]),
 });
 
+export const productionBriefOutputSchema = z.object({
+  visual_concept: z.string().min(1),
+  shot_list: z.array(z.string()).min(1),
+  asset_checklist: z.array(z.string()).default([]),
+  audio_notes: z.string().default(''),
+  accessibility_notes: z.string().default(''),
+});
+
+export const weeklyLearningOutputSchema = z.object({
+  period_summary: z.string().min(1),
+  top_patterns: z.array(z.string()).default([]),
+  constitutional_watchouts: z.array(z.string()).default([]),
+  recommendations: z.array(z.string()).min(1),
+});
+
 export const summaryOutputSchema = z.object({
   summary: z.string().min(1),
   notes: z.array(z.string()).default([]),
@@ -932,7 +978,11 @@ export function validateAgentOutputForJobType(
           ? ideaGenerationOutputSchema
           : jobType === 'SCRIPT_GENERATION' || jobType === 'SCRIPT_REVISION'
             ? scriptOutputSchema
-            : summaryOutputSchema;
+            : jobType === 'PRODUCTION_BRIEF'
+              ? productionBriefOutputSchema
+              : jobType === 'WEEKLY_LEARNING'
+                ? weeklyLearningOutputSchema
+                : summaryOutputSchema;
 
   const parsed = schema.safeParse(output);
   if (!parsed.success) {

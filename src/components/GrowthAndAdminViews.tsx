@@ -3,6 +3,7 @@ import {
   type AuditLog,
   type Campaign,
   type IntegrationStatus,
+  type Job,
   type LearningRecord,
   type LearningStage,
   type PublicUser,
@@ -162,8 +163,12 @@ export function IntelligenceCenter({ user }: { user: PublicUser }) {
   const [category, setCategory] = useState<'OPERATIONAL' | 'EDITORIAL' | 'CAMPAIGN'>('EDITORIAL');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [generatingWeekly, setGeneratingWeekly] = useState(false);
+  const [weeklyNotice, setWeeklyNotice] = useState<string | null>(null);
+  const [weeklyError, setWeeklyError] = useState<string | null>(null);
 
   const canRecord = user.permissions.includes('content:review');
+  const canDirect = user.permissions.includes('workforce:direct');
 
   async function load() {
     const res = await apiRequest<NonNullable<typeof data>>('/intelligence');
@@ -185,17 +190,76 @@ export function IntelligenceCenter({ user }: { user: PublicUser }) {
     await load();
   }
 
+  async function handleGenerateWeekly() {
+    setGeneratingWeekly(true);
+    setWeeklyNotice(null);
+    setWeeklyError(null);
+    try {
+      const res = await apiRequest<{ job: Job }>('/jobs', {
+        method: 'POST',
+        body: JSON.stringify({
+          jobType: 'WEEKLY_LEARNING',
+          assignedAgentCode: 'AH-07',
+          input: {},
+        }),
+      });
+      let latestJob = res.job;
+      if (latestJob.status === 'QUEUED' || latestJob.status === 'RUNNING') {
+        setWeeklyNotice(`Menyusun ringkasan mingguan ${latestJob.jobCode} (AH-07 · ${latestJob.executionMode})...`);
+        for (let i = 0; i < 25; i += 1) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const poll = await apiRequest<{ job: Job }>(`/jobs/${latestJob.id}`);
+          latestJob = poll.job;
+          if (latestJob.status !== 'QUEUED' && latestJob.status !== 'RUNNING') break;
+        }
+      }
+      if (latestJob.status === 'FAILED') {
+        setWeeklyError(`Ringkasan mingguan ${latestJob.jobCode} gagal diproses.`);
+      } else {
+        setWeeklyNotice(`Ringkasan mingguan ${latestJob.jobCode} (AH-07 · ${latestJob.executionMode}) berhasil dibuat.`);
+      }
+      await load();
+    } catch (err) {
+      setWeeklyError(err instanceof Error ? err.message : 'Gagal menjalankan ringkasan mingguan AH-07.');
+    } finally {
+      setGeneratingWeekly(false);
+    }
+  }
+
   if (!data) return <div className="h-56 bg-[#EAE7DD] rounded-xl animate-pulse" />;
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="text-xs text-[#5A635C]">Pertumbuhan · Learning Memory & Evaluasi Terukur</p>
-        <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#2D332E] mt-1">Intelligence & Learning Center</h1>
-        <p className="text-sm text-[#5A635C] mt-1 max-w-2xl">
-          Seluruh metrik dihitung langsung dari data operasional saat ini. Rekomendasi pembelajaran tidak pernah otomatis mengubah aturan brand atau konstitusi.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs text-[#5A635C]">Pertumbuhan · Learning Memory & Evaluasi Terukur</p>
+          <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#2D332E] mt-1">Intelligence & Learning Center</h1>
+          <p className="text-sm text-[#5A635C] mt-1 max-w-2xl">
+            Seluruh metrik dihitung langsung dari data operasional saat ini. Rekomendasi pembelajaran tidak pernah otomatis mengubah aturan brand atau konstitusi.
+          </p>
+        </div>
+        {canDirect && (
+          <button
+            type="button"
+            disabled={generatingWeekly}
+            onClick={() => void handleGenerateWeekly()}
+            className="px-4 py-2.5 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            {generatingWeekly ? 'Menyusun Ringkasan...' : 'Generate Ringkasan Mingguan (AH-07 · WF-06)'}
+          </button>
+        )}
       </div>
+
+      {weeklyNotice && (
+        <div className="px-4 py-3 rounded-lg bg-[#EBF2ED] border border-[#C7D7CC] text-xs text-[#244536]">
+          {weeklyNotice}
+        </div>
+      )}
+      {weeklyError && (
+        <div className="px-4 py-3 rounded-lg bg-[#F8EAE8] border border-[#E6C5C1] text-xs text-[#993A32]">
+          {weeklyError}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E3E8DF] rounded-xl bg-[#FAF9F5] divide-y lg:divide-y-0 lg:divide-x divide-[#E3E8DF]">
         {[

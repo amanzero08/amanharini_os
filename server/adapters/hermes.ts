@@ -310,6 +310,10 @@ export class HermesAdapter {
         'Skema JSON wajib: {"summary":"string","notes":["string"]}',
       STATUS_CHECK:
         'Skema JSON wajib: {"summary":"string","notes":["string"]}',
+      PRODUCTION_BRIEF:
+        'Skema JSON wajib: {"visual_concept":"string","shot_list":["string"],"asset_checklist":["string"],"audio_notes":"string","accessibility_notes":"string"}',
+      WEEKLY_LEARNING:
+        'Skema JSON wajib: {"period_summary":"string","top_patterns":["string"],"constitutional_watchouts":["string"],"recommendations":["string"]}',
     };
 
     const systemPrompt = [
@@ -602,6 +606,37 @@ export class HermesAdapter {
           'Wajib ditinjau ulang oleh AH-01 dan manusia sebelum persetujuan.',
         ],
         references: ['KB-01 Product Constitution v1.0', 'KB-02 Brand Identity v1.0'],
+      };
+    } else if (req.taskType === 'PRODUCTION_BRIEF') {
+      output = {
+        visual_concept: `Pendekatan visual Modern Organic Minimalism untuk "${String(req.input.title ?? topic)}": pencahayaan alami hangat, komposisi tenang tanpa efek dramatis berlebihan.`,
+        shot_list: [
+          'Shot 1 (0–3s): Medium shot suasana keseharian yang tenang dengan ruang napas visual.',
+          'Shot 2 (3–9s): Close-up detail gestur kecil kebaikan tanpa narasi menggurui.',
+          'Shot 3 (9–14s): Pause hening dengan tipografi serif ringan dan tagline "A little good, every day."',
+        ],
+        asset_checklist: [
+          `Video/Visual utama sesuai format ${format}`,
+          'Audio ambience lembut (tanpa musik manipulatif)',
+          'Subtitle Bahasa Indonesia kontras tinggi',
+        ],
+        audio_notes: 'Gunakan suara napas/ruang alami dengan voice-over bertempo tenang (115–125 WPM).',
+        accessibility_notes: 'Pastikan teks on-screen minimal 16pt dengan kontras tinggi dan seluruh dialog diberi subtitle.',
+      };
+    } else if (req.taskType === 'WEEKLY_LEARNING') {
+      const metrics = (req.input.metrics as Record<string, unknown> | undefined) ?? {};
+      output = {
+        period_summary: `Ringkasan mingguan Workforce OS: ${String(metrics.totalContents ?? 0)} konten tercatat, ${String(metrics.approvedCount ?? 0)} telah disetujui, dengan rata-rata skor rubrik kreatif ${String(metrics.avgRubricScore ?? 'belum ada')}/5.`,
+        top_patterns: [
+          'Naskah yang menyisakan ruang refleksi bersama lebih cepat lolos tinjauan editorial manusia.',
+          'Revisi terarah menggunakan rekomendasi konstitusi terpilih mengurangi pengulangan revisi.',
+        ],
+        constitutional_watchouts: [
+          `Total temuan AH-01 tercatat: ${JSON.stringify(metrics.reviewDistribution ?? {})}. Hindari nada menggurui di paragraf penutup.`,
+        ],
+        recommendations: [
+          'Pertahankan kesederhanaan kalimat penutup dan lanjutkan penggunaan rubrik 1–5 untuk kalibrasi kualitas editorial.',
+        ],
       };
     } else if (req.taskType === 'WORKFLOW_SUMMARY' || req.taskType === 'STATUS_CHECK') {
       output = {

@@ -10,6 +10,7 @@ import {
   type EditorialSeries,
   type Job,
   type JobType,
+  type ProductionBriefOutput,
   type PublicUser,
   type ReviewDecision,
 } from '../src/shared/contracts.ts';
@@ -285,6 +286,36 @@ export async function createAndDispatchJob(params: {
     : null;
 
   const enrichedInput: Record<string, unknown> = { ...params.input };
+  if (params.jobType === 'PRODUCTION_BRIEF') {
+    if (!relatedContent) {
+      throw new Error('PRODUCTION_APPROVAL_REQUIRED: Konten terkait wajib dipilih untuk menyusun rencana produksi AH-06.');
+    }
+    if (!['APPROVED', 'PRODUCTION', 'FINAL_REVIEW'].includes(relatedContent.status)) {
+      throw new Error('PRODUCTION_APPROVAL_REQUIRED: Rencana produksi AH-06 hanya dapat dijalankan setelah naskah berstatus APPROVED.');
+    }
+    enrichedInput.assetCount = (snapshot.assets ?? []).filter((a) => a.contentId === relatedContent.id).length;
+  }
+
+  if (params.jobType === 'WEEKLY_LEARNING') {
+    const rubricApprovals = snapshot.approvals.filter((a) => a.creativeRubric && typeof a.creativeRubric.average === 'number');
+    const avgRubricScore =
+      rubricApprovals.length > 0
+        ? Number((rubricApprovals.reduce((sum, a) => sum + (a.creativeRubric?.average ?? 0), 0) / rubricApprovals.length).toFixed(2))
+        : null;
+    const reviewDistribution: Record<string, number> = {};
+    for (const r of snapshot.constitutionalReviews) {
+      reviewDistribution[r.decision] = (reviewDistribution[r.decision] ?? 0) + 1;
+    }
+    enrichedInput.metrics = {
+      totalContents: snapshot.contents.length,
+      approvedCount: snapshot.contents.filter((c) => ['APPROVED', 'PRODUCTION', 'FINAL_REVIEW', 'SCHEDULED', 'PUBLISHED'].includes(c.status)).length,
+      rubricSampleCount: rubricApprovals.length,
+      avgRubricScore,
+      reviewDistribution,
+      totalLearnings: snapshot.learningRecords.length,
+    };
+  }
+
   if (relatedContent) {
     enrichedInput.title = enrichedInput.title ?? relatedContent.title;
     enrichedInput.topic = enrichedInput.topic ?? relatedContent.title;
@@ -299,7 +330,13 @@ export async function createAndDispatchJob(params: {
   }
 
   const workflowCode =
-    params.jobType === 'RESEARCH_BRIEF' || params.jobType === 'IDEA_GENERATION' ? 'WF-01' : 'WF-02';
+    params.jobType === 'RESEARCH_BRIEF' || params.jobType === 'IDEA_GENERATION'
+      ? 'WF-01'
+      : params.jobType === 'PRODUCTION_BRIEF'
+        ? 'WF-03'
+        : params.jobType === 'WEEKLY_LEARNING'
+          ? 'WF-06'
+          : 'WF-02';
   const mode = n8nAdapter.isLiveConfigured() || hermesAdapter.isLiveConfigured() ? 'LIVE' : 'SIMULATED_DEV';
   const now = new Date().toISOString();
   const jobId = crypto.randomUUID();
@@ -585,8 +622,65 @@ export function handleJobCompletion(job: Job, result: HermesExecutionResult, ini
             eventPayload: { reviewCode, decision, alignment, version: content.currentVersionNumber },
             correlationId: j.correlationId,
           });
+        } else if (j.jobType === 'PRODUCTION_BRIEF') {
+          content.productionBrief = result.output as unknown as ProductionBriefOutput;
+          if (content.status === 'APPROVED') {
+            content.status = 'PRODUCTION';
+          }
+          content.updatedAt = now;
+
+          store.appendAudit({
+            actorType: 'AGENT',
+            actorId: 'AH-06',
+            actorLabel: `AH-06 Production Planner (${result.mode})`,
+            action: 'PRODUCTION_BRIEF_GENERATED',
+            entityType: 'CONTENT',
+            entityId: content.id,
+            entityCode: content.contentCode,
+            eventPayload: { jobCode: j.jobCode, version: content.currentVersionNumber },
+            correlationId: j.correlationId,
+          });
         }
       }
+    }
+
+    if (effectiveStatus === 'COMPLETED' && j.jobType === 'WEEKLY_LEARNING') {
+      const recordCode = store.nextCode('LRN', 'learning');
+      const periodSummary = String(result.output.period_summary ?? '');
+      const topPatterns = Array.isArray(result.output.top_patterns) ? result.output.top_patterns.map(String) : [];
+      const watchouts = Array.isArray(result.output.constitutional_watchouts) ? result.output.constitutional_watchouts.map(String) : [];
+      const recs = Array.isArray(result.output.recommendations) ? result.output.recommendations.map(String) : [];
+      const bodyParts = [
+        periodSummary,
+        topPatterns.length ? `Pola Utama:\n- ${topPatterns.join('\n- ')}` : '',
+        watchouts.length ? `Catatan Konstitusi AH-01:\n- ${watchouts.join('\n- ')}` : '',
+        recs.length ? `Rekomendasi:\n- ${recs.join('\n- ')}` : '',
+      ].filter(Boolean);
+
+      draft.learningRecords.unshift({
+        id: crypto.randomUUID(),
+        recordCode,
+        stage: 'RECOMMENDATION',
+        category: 'EDITORIAL',
+        title: `Ringkasan Mingguan AH-07 (${j.jobCode})`,
+        body: bodyParts.join('\n\n'),
+        sourceRef: j.jobCode,
+        status: 'PENDING_REVIEW',
+        createdByLabel: `AH-07 (${result.mode})`,
+        createdAt: now,
+      });
+
+      store.appendAudit({
+        actorType: 'AGENT',
+        actorId: 'AH-07',
+        actorLabel: `AH-07 Learning Analyst (${result.mode})`,
+        action: 'WEEKLY_LEARNING_GENERATED',
+        entityType: 'LEARNING',
+        entityId: j.id,
+        entityCode: recordCode,
+        eventPayload: { jobCode: j.jobCode },
+        correlationId: j.correlationId,
+      });
     }
 
     // Append structured result summary to linked conversation

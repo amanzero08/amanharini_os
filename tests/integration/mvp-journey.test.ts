@@ -980,6 +980,94 @@ try {
     );
   });
 
+  await runCase('Workflow WF-03 & WF-06: AH-06 requires APPROVED content & AH-07 generates weekly learning', async () => {
+    // 1. AH-06 blocked on unapproved content (contentId is currently IDEA/DRAFT/REVISE after v4)
+    const blockedProd = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        jobType: 'PRODUCTION_BRIEF',
+        assignedAgentCode: 'AH-06',
+        relatedContentId: contentId,
+        input: {},
+      }),
+    });
+    assert.equal(blockedProd.status, 400);
+    assert.ok(String(blockedProd.body.error.message).includes('PRODUCTION_APPROVAL_REQUIRED'));
+
+    // 2. Create & approve a content item, then run AH-06 PRODUCTION_BRIEF
+    const cRes = await jsonReq(baseUrl, '/api/v1/contents', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        title: 'Naskah Siap Produksi AH-06',
+        pillar: 'GOODNESS_WE_DO',
+        series: 'Little Goodness',
+        format: 'SHORT_VIDEO',
+        initialScript: 'Momen sederhana membantu tetangga membawa belanjaan.',
+      }),
+    });
+    assert.equal(cRes.status, 201);
+    const prodContentId = cRes.body.data.content.id as string;
+    const subRes = await jsonReq(baseUrl, `/api/v1/contents/${prodContentId}/submit-approval`, {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({ approvalType: 'EDITORIAL' }),
+    });
+    assert.equal(subRes.status, 201);
+    const apprId = subRes.body.data.approval.id as string;
+    const decRes = await jsonReq(baseUrl, `/api/v1/approvals/${apprId}/decision`, {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        decision: 'APPROVE',
+        creativeRubric: { clarity: 5, philosophyFit: 5, emotionalWarmth: 4, originality: 4, average: 4.5 },
+      }),
+    });
+    assert.equal(decRes.status, 200);
+
+    const prodJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        jobType: 'PRODUCTION_BRIEF',
+        assignedAgentCode: 'AH-06',
+        relatedContentId: prodContentId,
+        input: {},
+      }),
+    });
+    assert.equal(prodJob.status, 202);
+    assert.equal(prodJob.body.data.job.status, 'COMPLETED');
+
+    const prodDetail = await jsonReq(baseUrl, `/api/v1/contents/${prodContentId}`, {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(prodDetail.body.data.content.status, 'PRODUCTION');
+    assert.ok(prodDetail.body.data.content.productionBrief?.shot_list?.length > 0);
+
+    // 3. Run AH-07 WEEKLY_LEARNING
+    const weeklyJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        jobType: 'WEEKLY_LEARNING',
+        assignedAgentCode: 'AH-07',
+        input: {},
+      }),
+    });
+    assert.equal(weeklyJob.status, 202);
+    assert.equal(weeklyJob.body.data.job.status, 'COMPLETED');
+
+    const intelRes = await jsonReq(baseUrl, '/api/v1/intelligence', {
+      headers: authHeaders(editorialToken),
+    });
+    assert.equal(intelRes.status, 200);
+    assert.ok(
+      (intelRes.body.data.learningRecords as JsonRecord[]).some((l) => String(l.title).includes('AH-07')),
+      'AH-07 weekly learning record must be created'
+    );
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();

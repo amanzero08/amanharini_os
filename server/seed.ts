@@ -37,7 +37,7 @@ export const WORKFLOW_DEFINITIONS: WorkflowDefinition[] = [
     trigger: 'Naskah memperoleh persetujuan editorial manusia',
     primaryAgents: ['AH-06'],
     output: 'Rencana Produksi & Aset Siap Tinjauan Akhir',
-    mvpEnabled: false,
+    mvpEnabled: true,
   },
   {
     code: 'WF-04',
@@ -64,7 +64,7 @@ export const WORKFLOW_DEFINITIONS: WorkflowDefinition[] = [
     trigger: 'Jadwal evaluasi mingguan',
     primaryAgents: ['AH-07'],
     output: 'Weekly Editorial Intelligence Report',
-    mvpEnabled: false,
+    mvpEnabled: true,
   },
   {
     code: 'WF-SYS-ERROR-HANDLER',
@@ -222,10 +222,9 @@ export function buildSeedAgents(): { agents: Agent[]; configs: AgentConfigVersio
         'Menyiapkan checklist aset produksi dan aspek rasio.',
       ],
       restrictions: [
-        'Belum diaktifkan pada MVP v1.0 (produksi visual dikelola manual).',
         'Hanya boleh memproses naskah yang sudah disetujui manusia.',
       ],
-      mvpActive: false,
+      mvpActive: true,
       knowledge: ['KB-01', 'KB-02', 'KB-03', 'KB-06'],
       tools: ['storyboard_planner'],
       instructions:
@@ -241,11 +240,10 @@ export function buildSeedAgents(): { agents: Agent[]; configs: AgentConfigVersio
         'Mengusulkan rekomendasi perbaikan untuk ditinjau manusia.',
       ],
       restrictions: [
-        'Belum diaktifkan secara otomatis pada MVP v1.0.',
         'Dilarang menjadikan engagement sebagai satu-satunya ukuran keberhasilan.',
         'Dilarang menggunakan data jurnal pribadi pengguna.',
       ],
-      mvpActive: false,
+      mvpActive: true,
       knowledge: ['KB-01', 'KB-05', 'KB-06', 'KB-08'],
       tools: ['learning_summarizer'],
       instructions:

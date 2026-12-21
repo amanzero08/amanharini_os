@@ -196,7 +196,7 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
         return;
       }
       polls += 1;
-      void openDetail(selectedDetail.content.id).then(() => {
+      void openDetail(selectedDetail.content.id, detailTab).then(() => {
         void loadList();
         onDataChanged();
       });
@@ -297,7 +297,10 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
     return manual || 'Buat lebih sederhana, jujur, dan tidak menggurui.';
   }
 
-  async function runAgentJob(jobType: 'RESEARCH_BRIEF' | 'SCRIPT_GENERATION' | 'SCRIPT_REVISION' | 'CONSTITUTIONAL_REVIEW', agentCode: string) {
+  async function runAgentJob(
+    jobType: 'RESEARCH_BRIEF' | 'SCRIPT_GENERATION' | 'SCRIPT_REVISION' | 'CONSTITUTIONAL_REVIEW' | 'PRODUCTION_BRIEF',
+    agentCode: string
+  ) {
     if (!selectedDetail) return;
     setWorkingAction(jobType);
     setError(null);
@@ -332,7 +335,9 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
           ? 'research'
           : jobType === 'CONSTITUTIONAL_REVIEW'
             ? 'review'
-            : 'editor';
+            : jobType === 'PRODUCTION_BRIEF'
+              ? 'overview'
+              : 'editor';
       await openDetail(selectedDetail.content.id, nextTab);
       await loadList();
       onDataChanged();
@@ -547,6 +552,66 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                   </div>
                 </dl>
               </div>
+              <div className="border border-[#E3E8DF] rounded-xl p-6 bg-[#FAF9F5] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-serif text-xl font-semibold text-[#2D332E]">Rencana Produksi (AH-06 · WF-03)</h2>
+                    <p className="text-xs text-[#5A635C]">
+                      Menyusun konsep visual, shot list, dan daftar aset setelah naskah disetujui manusia.
+                    </p>
+                  </div>
+                  {canDirect && (c.status === 'APPROVED' || c.status === 'PRODUCTION' || c.status === 'FINAL_REVIEW') && (
+                    <button
+                      type="button"
+                      disabled={workingAction !== null}
+                      onClick={() => void runAgentJob('PRODUCTION_BRIEF', 'AH-06')}
+                      className="px-4 py-2 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer disabled:opacity-60"
+                    >
+                      {workingAction === 'PRODUCTION_BRIEF' ? 'Menyusun...' : 'Buat Rencana Produksi (AH-06)'}
+                    </button>
+                  )}
+                </div>
+
+                {c.productionBrief ? (
+                  <div className="space-y-3 text-xs border-t border-[#E3E8DF] pt-3">
+                    <div>
+                      <div className="font-medium text-[#2D332E]">Konsep Visual</div>
+                      <p className="text-[#5A635C] mt-0.5 leading-relaxed">{c.productionBrief.visual_concept}</p>
+                    </div>
+                    <div>
+                      <div className="font-medium text-[#2D332E]">Shot List</div>
+                      <ul className="list-disc pl-4 text-[#5A635C] mt-0.5 space-y-1">
+                        {c.productionBrief.shot_list.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    {c.productionBrief.asset_checklist.length > 0 && (
+                      <div>
+                        <div className="font-medium text-[#2D332E]">Checklist Aset</div>
+                        <ul className="list-disc pl-4 text-[#5A635C] mt-0.5 space-y-1">
+                          {c.productionBrief.asset_checklist.map((a, idx) => (
+                            <li key={idx}>{a}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {c.productionBrief.audio_notes && (
+                      <div>
+                        <div className="font-medium text-[#2D332E]">Catatan Audio</div>
+                        <p className="text-[#5A635C] mt-0.5">{c.productionBrief.audio_notes}</p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#5A635C]">
+                    {c.status === 'APPROVED' || c.status === 'PRODUCTION' || c.status === 'FINAL_REVIEW'
+                      ? 'Belum ada rencana produksi. Klik tombol di atas untuk menugaskan AH-06.'
+                      : 'Tersedia setelah naskah memperoleh persetujuan editorial manusia (APPROVED).'}
+                  </p>
+                )}
+              </div>
+
               <div className="border border-[#E3E8DF] rounded-xl p-6 bg-[#FAF9F5] space-y-3">
                 <h2 className="font-serif text-xl font-semibold text-[#2D332E]">Batas Publikasi</h2>
                 <p className="text-xs text-[#5A635C] leading-relaxed">
