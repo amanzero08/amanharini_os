@@ -1066,6 +1066,33 @@ try {
       (intelRes.body.data.learningRecords as JsonRecord[]).some((l) => String(l.title).includes('AH-07')),
       'AH-07 weekly learning record must be created'
     );
+
+    const learningRecord = (intelRes.body.data.learningRecords as JsonRecord[]).find((l) =>
+      String(l.title).includes('AH-07')
+    )!;
+    const creatorLearnDenied = await jsonReq(
+      baseUrl,
+      `/api/v1/intelligence/learnings/${learningRecord.id}/decision`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(creatorToken),
+        body: JSON.stringify({ status: 'APPROVED' }),
+      }
+    );
+    assert.equal(creatorLearnDenied.status, 403);
+
+    const approveLearning = await jsonReq(
+      baseUrl,
+      `/api/v1/intelligence/learnings/${learningRecord.id}/decision`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(editorialToken),
+        body: JSON.stringify({ status: 'APPROVED' }),
+      }
+    );
+    assert.equal(approveLearning.status, 200);
+    assert.equal(approveLearning.body.data.learning.status, 'APPROVED');
+    assert.equal(approveLearning.body.data.learning.stage, 'APPROVED_IMPROVEMENT');
   });
 
   await runCase('Workflow WF-05: AH-03 strategy, AH-04 copy variants & content linking', async () => {

@@ -73,6 +73,10 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
   - Ketujuh header kolom (`Kode`, `Judul & Serial`, `Pilar`, `Status`, `AH-01`, `Versi`, `Diperbarui`) mendukung sortir naik/turun.
 - [x] **Campaign Strategy & Copywriting (`AH-03`, `AH-04` / `WF-05`)** ([server.ts](./server.ts), [orchestrator.ts](./server/orchestrator.ts), [hermes.ts](./server/adapters/hermes.ts), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx)):
   - Seluruh **8/8 AI Workforce (`AH-00`–`AH-07`)** kini aktif; `CAMPAIGN_STRATEGY` (`AH-03`), `CAMPAIGN_COPY` (`AH-04`), dan `POST /api/v1/campaigns/:id/link-content` terhubung penuh di `CampaignStudio` (terverifikasi 21/21 di `mvp-journey.test.ts`).
+- [x] **Approval `LearningRecord` (`AH-07` Continuous Learning)** ([server.ts](./server.ts), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx)):
+  - Endpoint `PATCH /api/v1/intelligence/learnings/:id/decision` (`APPROVED` / `ARCHIVED`, promosi otomatis ke `APPROVED_IMPROVEMENT`) beserta tombol keputusan di *Intelligence & Learning Center* (terverifikasi di `mvp-journey.test.ts`).
+- [x] **Dockerize Aplikasi & Reverse Proxy HTTPS** ([Dockerfile](./Dockerfile), [.dockerignore](./.dockerignore), [Caddyfile](./Caddyfile), [docker-compose.yml](./docker-compose.yml)):
+  - Multi-stage `Dockerfile` + `Caddyfile` + `docker-compose.yml` (`profiles: ["production"]`) tervalidasi via `docker compose config`.
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -116,7 +120,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
 - Diimpor & diaktifkan `WF-01` dan `WF-SYS-ERROR-HANDLER` di n8n, serta dijalankan uji Pilot 10 Konten di browser (`AH-CNT-0004`: `AH-05` `v2`, `AH-01` `REV-0003` `REVISE/PARTIAL`, `APR-0004` disetujui dengan rubrik `4.5/5`).
 - Ditambahkan fitur **Seleksi Rekomendasi Konstitusi** pada [CreativeWorkspace.tsx](file:///d:/projects/amanharini_os/src/components/CreativeWorkspace.tsx) agar rekomendasi `AH-01` muncul sebagai checkbox opsional di panel revisi `AH-05` dan tombol *"Bawa ke Revisi Naskah (AH-05)"* di tab *Tinjauan Konstitusi*; terverifikasi lulus `pnpm run lint` dan `pnpm run build` (`1.40s`).
-- Diaktifkan **Campaign Strategy (`AH-03`) & Copywriting (`AH-04`) / `WF-05`** sehingga seluruh **8/8 AI Workforce (`AH-00`–`AH-07`)** aktif penuh, ditambah endpoint `POST /api/v1/campaigns/:id/link-content` dan panel interaktif di `CampaignStudio`. Lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (21/21).
+- Diselesaikan **Approval `LearningRecord`** (`PATCH /api/v1/intelligence/learnings/:id/decision`, UI tombol Setujui/Arsipkan, + test) dan **Dockerize Aplikasi** (`Dockerfile` multi-stage, `.dockerignore`, `Caddyfile` HTTPS, dan update `docker-compose.yml`). Lulus `pnpm run lint`, `pnpm run build`, `docker compose --profile production config`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (21/21).
 
 ---
 

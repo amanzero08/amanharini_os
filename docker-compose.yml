@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: amanharini_workforce
       POSTGRES_USER: workforce
@@ -17,6 +18,7 @@ services:
 
   n8n:
     image: n8nio/n8n:latest
+    restart: unless-stopped
     environment:
       N8N_BASIC_AUTH_ACTIVE: "true"
       N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
@@ -28,21 +30,27 @@ services:
       - ./workflows/n8n:/workflows:ro
 
   hermes-runtime:
-    image: ${HERMES_IMAGE:-ghcr.io/nousresearch/hermes-agent:latest}
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
+    restart: unless-stopped
     environment:
-      HERMES_API_KEY: ${HERMES_API_KEY:-}
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "0.0.0.0"
+      API_SERVER_KEY: ${HERMES_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
-      - "8000:8000"
+      - "8642:8642"
     profiles: ["production"]
 
   workforce-os:
     build: .
+    restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgresql://workforce:${POSTGRES_PASSWORD:-change-me-in-production}@postgres:5432/amanharini_workforce
-      HERMES_BASE_URL: http://hermes-runtime:8000
+      HERMES_BASE_URL: http://hermes-runtime:8642
       HERMES_API_KEY: ${HERMES_API_KEY:-}
+      HERMES_MODEL: ${HERMES_MODEL:-gemini-3.5-flash-lite}
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/amanharini-job
       N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
@@ -53,7 +61,26 @@ services:
         condition: service_healthy
       n8n:
         condition: service_started
+    profiles: ["production"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WORKFORCE_DOMAIN: ${WORKFORCE_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - workforce-os
+    profiles: ["production"]
 
 volumes:
   postgres_data:
   n8n_data:
+  caddy_data:
+  caddy_config:

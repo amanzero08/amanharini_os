@@ -662,6 +662,8 @@ export interface LearningRecord {
   body: string;
   sourceRef: string | null;
   status: 'PENDING_REVIEW' | 'APPROVED' | 'ARCHIVED';
+  decidedByLabel?: string | null;
+  decidedAt?: string | null;
   createdByLabel: string;
   createdAt: string;
 }

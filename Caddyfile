@@ -1,0 +1,16 @@
+# Reverse proxy HTTPS configuration for amanharini Workforce OS
+# Set WORKFORCE_DOMAIN in .env (e.g. workforce.amanharini.id) or :80 for local HTTP testing.
+{$WORKFORCE_DOMAIN::80} {
+	encode gzip
+
+	reverse_proxy workforce-os:3000 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

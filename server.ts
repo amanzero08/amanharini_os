@@ -2197,6 +2197,39 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
     res.status(201).json({ data: { record: created }, meta: meta(aReq) });
   });
 
+  api.patch('/intelligence/learnings/:id/decision', requirePerm('content:review') as express.RequestHandler, (req, res) => {
+    const aReq = req as AuthedRequest;
+    const nextStatus = req.body?.status;
+    if (nextStatus !== 'APPROVED' && nextStatus !== 'ARCHIVED') {
+      return sendError(aReq, res, 400, 'VALIDATION_ERROR', 'Status keputusan harus APPROVED atau ARCHIVED.');
+    }
+    const now = new Date().toISOString();
+    const updated = store.mutate((draft) => {
+      const rec = draft.learningRecords.find((r) => r.id === req.params.id || r.recordCode === req.params.id);
+      if (!rec) return null;
+      rec.status = nextStatus;
+      if (nextStatus === 'APPROVED') {
+        rec.stage = 'APPROVED_IMPROVEMENT';
+      }
+      rec.decidedByLabel = aReq.user!.displayName;
+      rec.decidedAt = now;
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user!.id,
+        actorLabel: aReq.user!.displayName,
+        action: nextStatus === 'APPROVED' ? 'LEARNING_APPROVED' : 'LEARNING_ARCHIVED',
+        entityType: 'LEARNING',
+        entityId: rec.id,
+        entityCode: rec.recordCode,
+        eventPayload: { status: nextStatus, stage: rec.stage },
+        correlationId: reqId(aReq),
+      });
+      return rec;
+    });
+    if (!updated) return sendError(aReq, res, 404, 'LEARNING_NOT_FOUND', 'Catatan pembelajaran tidak ditemukan.');
+    res.json({ data: { learning: updated }, meta: meta(aReq) });
+  });
+
   // Notifications
   api.get('/notifications', (req, res) => {
     const aReq = req as AuthedRequest;

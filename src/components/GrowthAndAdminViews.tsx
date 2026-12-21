@@ -387,6 +387,20 @@ export function IntelligenceCenter({ user }: { user: PublicUser }) {
     }
   }
 
+  async function handleDecideLearning(id: string, status: 'APPROVED' | 'ARCHIVED') {
+    setWeeklyError(null);
+    try {
+      await apiRequest(`/intelligence/learnings/${id}/decision`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setWeeklyNotice(`Catatan pembelajaran diperbarui menjadi ${status}.`);
+      await load();
+    } catch (err) {
+      setWeeklyError(err instanceof Error ? err.message : 'Gagal memperbarui status pembelajaran.');
+    }
+  }
+
   if (!data) return <div className="h-56 bg-[#EAE7DD] rounded-xl animate-pulse" />;
 
   return (
@@ -452,7 +466,30 @@ export function IntelligenceCenter({ user }: { user: PublicUser }) {
                     <span>{rec.status}</span>
                   </div>
                   <div className="text-sm font-medium text-[#2D332E]">{rec.title}</div>
-                  <p className="text-[#5A635C] leading-relaxed">{rec.body}</p>
+                  <p className="text-[#5A635C] leading-relaxed whitespace-pre-wrap">{rec.body}</p>
+                  {rec.decidedByLabel && (
+                    <div className="text-[11px] text-[#5A635C]">
+                      Diputuskan oleh {rec.decidedByLabel} · {formatDateTimeId(rec.decidedAt)}
+                    </div>
+                  )}
+                  {canRecord && rec.status === 'PENDING_REVIEW' && (
+                    <div className="flex items-center gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleDecideLearning(rec.id, 'APPROVED')}
+                        className="px-3 py-1 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-[11px] font-medium cursor-pointer"
+                      >
+                        Setujui (Approved Improvement)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDecideLearning(rec.id, 'ARCHIVED')}
+                        className="px-3 py-1 rounded-lg border border-[#D4DACF] hover:bg-[#EAE7DD] text-[#5A635C] text-[11px] cursor-pointer"
+                      >
+                        Arsipkan
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
