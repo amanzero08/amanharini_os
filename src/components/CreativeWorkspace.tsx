@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, Plus, Search } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Plus, Search } from 'lucide-react';
 import {
   CONTENT_STATUS_LABELS,
   FORMAT_LABELS,
@@ -41,6 +41,7 @@ interface CreativeWorkspaceProps {
 }
 
 type DetailTab = 'overview' | 'research' | 'editor' | 'review' | 'versions' | 'assets' | 'activity';
+type SortKey = 'code' | 'title' | 'pillar' | 'status' | 'review' | 'version' | 'updatedAt';
 
 const SERIES_OPTIONS: EditorialSeries[] = [
   'Little Goodness',
@@ -57,6 +58,8 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
   const [statusFilter, setStatusFilter] = useState('');
   const [seriesFilter, setSeriesFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('updatedAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +88,39 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
 
   const canWrite = user.permissions.includes('content:write');
   const canDirect = user.permissions.includes('workforce:direct');
+
+  function handleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'version' || key === 'updatedAt' ? 'desc' : 'asc');
+    }
+  }
+
+  const sortedItems = [...items].sort((a, b) => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    let cmp = 0;
+    if (sortKey === 'code') {
+      cmp = a.contentCode.localeCompare(b.contentCode, 'id');
+    } else if (sortKey === 'title') {
+      cmp = a.title.localeCompare(b.title, 'id');
+    } else if (sortKey === 'pillar') {
+      cmp = PILLAR_LABELS[a.pillar].localeCompare(PILLAR_LABELS[b.pillar], 'id');
+    } else if (sortKey === 'status') {
+      cmp = CONTENT_STATUS_LABELS[a.status].localeCompare(CONTENT_STATUS_LABELS[b.status], 'id');
+    } else if (sortKey === 'review') {
+      const ra = a.latestReview?.decision ?? '';
+      const rb = b.latestReview?.decision ?? '';
+      cmp = ra.localeCompare(rb, 'id');
+    } else if (sortKey === 'version') {
+      cmp = a.currentVersionNumber - b.currentVersionNumber;
+    } else {
+      cmp = Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+    }
+    if (cmp !== 0) return cmp * dir;
+    return a.contentCode.localeCompare(b.contentCode, 'id') * dir;
+  });
 
   async function loadList(searchOverride?: string) {
     setLoading(true);
@@ -1169,17 +1205,38 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#E3E8DF] text-[11px] font-medium text-[#5A635C]">
-                <th className="py-3 px-4">Kode</th>
-                <th className="py-3 px-4">Judul & Serial</th>
-                <th className="py-3 px-4">Pilar</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">AH-01</th>
-                <th className="py-3 px-4 text-right">Versi</th>
-                <th className="py-3 px-4 text-right">Diperbarui</th>
+                {(
+                  [
+                    { key: 'code', label: 'Kode', align: 'left' },
+                    { key: 'title', label: 'Judul & Serial', align: 'left' },
+                    { key: 'pillar', label: 'Pilar', align: 'left' },
+                    { key: 'status', label: 'Status', align: 'left' },
+                    { key: 'review', label: 'AH-01', align: 'left' },
+                    { key: 'version', label: 'Versi', align: 'right' },
+                    { key: 'updatedAt', label: 'Diperbarui', align: 'right' },
+                  ] as Array<{ key: SortKey; label: string; align: 'left' | 'right' }>
+                ).map((col) => {
+                  const active = sortKey === col.key;
+                  const Icon = active ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+                  return (
+                    <th key={col.key} className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : ''}`}>
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col.key)}
+                        className={`inline-flex items-center gap-1 hover:text-[#244536] transition-colors cursor-pointer ${
+                          col.align === 'right' ? 'justify-end w-full' : ''
+                        } ${active ? 'text-[#244536] font-semibold' : ''}`}
+                      >
+                        <span>{col.label}</span>
+                        <Icon className="w-3 h-3 shrink-0" />
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E8DF] text-xs">
-              {items.map((item) => (
+              {sortedItems.map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => void openDetail(item.id)}
