@@ -1,0 +1,56 @@
+{
+  "name": "AMANHARINI WF-06 Weekly Learning Schedule",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "name": "Every Monday 08:00 (AH-07)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/internal/schedules/trigger",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { scheduleKey: 'WF-06-WEEKLY-LEARNING' } }}"
+      },
+      "name": "Trigger AH-07 Weekly Learning",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "Every Monday 08:00 (AH-07)": {
+      "main": [[{ "node": "Trigger AH-07 Weekly Learning", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "WF-SYS-ERROR-HANDLER",
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "publicationAutomation": false,
+    "note": "Schedules AH-07 weekly learning aggregation into PENDING_REVIEW for human decision."
+  }
+}

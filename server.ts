@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
+import { z } from 'zod';
 import {
   KB_COLLECTION_NAMES,
   ROLE_DEFINITIONS,
@@ -527,6 +528,82 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
     }
     res.setHeader('X-Correlation-Id', job.correlationId);
     res.json({ data: result, meta: meta(aReq) });
+  });
+
+  const scheduleTriggerSchema = z.object({
+    scheduleKey: z.enum(['WF-01-DISCOVERY', 'WF-06-WEEKLY-LEARNING']),
+    topic: z.string().trim().max(200).optional(),
+    pillar: z
+      .enum(['GOODNESS_WE_DO', 'GOODNESS_WE_RECEIVE', 'GOODNESS_WE_WITNESS', 'GOODNESS_WE_REALIZE'])
+      .optional(),
+  });
+
+  // Internal scheduled trigger endpoint for n8n Cron workflows (WF-01 & AH-07)
+  app.post('/api/v1/internal/schedules/trigger', requireWebhookSecret as express.RequestHandler, async (req, res) => {
+    const aReq = req as AuthedRequest;
+    const parsed = scheduleTriggerSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      sendError(aReq, res, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Payload jadwal tidak valid.', parsed.error.issues);
+      return;
+    }
+
+    const s = store.read();
+    const initiator =
+      s.users.find((u) => u.status === 'ACTIVE' && u.roles.includes('OWNER')) ??
+      s.users.find((u) => u.status === 'ACTIVE');
+    if (!initiator) {
+      sendError(aReq, res, 409, 'NO_ACTIVE_INITIATOR', 'Belum ada akun pengguna aktif untuk menginisiasi jadwal.');
+      return;
+    }
+
+    const now = new Date();
+    const dateKey = now.toISOString().slice(0, 10);
+    const isDiscovery = parsed.data.scheduleKey === 'WF-01-DISCOVERY';
+
+    try {
+      const { job, deduplicated } = await createAndDispatchJob({
+        jobType: isDiscovery ? 'IDEA_GENERATION' : 'WEEKLY_LEARNING',
+        assignedAgentCode: isDiscovery ? 'AH-05' : 'AH-07',
+        idempotencyKey: `schedule:${parsed.data.scheduleKey}:${dateKey}`,
+        input: isDiscovery
+          ? {
+              topic: parsed.data.topic ?? 'Refleksi kebaikan sederhana sehari-hari',
+              pillar: parsed.data.pillar ?? 'GOODNESS_WE_WITNESS',
+              scheduled: true,
+            }
+          : { scheduled: true },
+        user: toPublicUser(initiator),
+        correlationId: reqId(aReq),
+      });
+
+      if (!deduplicated) {
+        store.mutate(() => {
+          store.appendAudit({
+            actorType: 'SYSTEM',
+            actorId: 'n8n-schedule',
+            actorLabel: 'n8n Schedule Trigger',
+            action: 'SCHEDULED_JOB_TRIGGERED',
+            entityType: 'JOB',
+            entityId: job.id,
+            entityCode: job.jobCode,
+            eventPayload: { scheduleKey: parsed.data.scheduleKey, jobType: job.jobType },
+            correlationId: reqId(aReq),
+          });
+        });
+      }
+
+      res.status(deduplicated ? 200 : 202).json({
+        data: { job, deduplicated, scheduleKey: parsed.data.scheduleKey },
+        meta: meta(aReq),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjalankan jadwal.';
+      if (msg.startsWith('QUOTA_EXCEEDED:')) {
+        sendError(aReq, res, 429, 'QUOTA_EXCEEDED', msg.replace('QUOTA_EXCEEDED:', '').trim());
+        return;
+      }
+      sendError(aReq, res, 400, 'SCHEDULE_TRIGGER_FAILED', msg);
+    }
   });
 
   // Webhook callback from external n8n (authenticated + validated + deduplicated)

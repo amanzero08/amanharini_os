@@ -1,0 +1,56 @@
+{
+  "name": "AMANHARINI WF-01 Scheduled Content Discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * 1,4"
+            }
+          ]
+        }
+      },
+      "name": "Mon & Thu 07:30 (WF-01)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WORKFORCE_API_BASE_URL}}/api/v1/internal/schedules/trigger",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { scheduleKey: 'WF-01-DISCOVERY', pillar: 'GOODNESS_WE_WITNESS' } }}"
+      },
+      "name": "Trigger WF-01 Content Discovery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "Mon & Thu 07:30 (WF-01)": {
+      "main": [[{ "node": "Trigger WF-01 Content Discovery", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "WF-SYS-ERROR-HANDLER",
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "publicationAutomation": false,
+    "note": "Schedules WF-01 content discovery without accessing Env A personal journal data."
+  }
+}

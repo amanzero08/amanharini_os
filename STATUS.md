@@ -10,7 +10,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Current State
 
-- **Status Umum**: Seluruh Phase 1–5 pasca-MVP + fitur Publishing Handoff Kit, Real-Time SSE, CI Pipeline, dan Token Cost & Quota Guardrails telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 24/24) **lulus**.
+- **Status Umum**: Seluruh Phase 1–5 pasca-MVP + fitur Publishing Handoff Kit, Real-Time SSE, CI Pipeline, Token Cost & Quota Guardrails, serta Jadwal Otomatis n8n (`WF-01` & `AH-07`) telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 25/25) **lulus**.
 - **Mode Eksekusi Saat Ini**: Keempat adapter inti (**PostgreSQL Supabase**, **n8n**, **Hermes Runtime + Gemini**, dan **Object Storage S3 Supabase**) semuanya terverifikasi **`CONNECTED` · `LIVE`**. Fallback `SIMULATED_DEV` tetap dipertahankan untuk test terisolasi.
 - **Version Control**: Repositori Git sudah diinisialisasi di branch `main` dan terhubung ke `origin` (`https://github.com/amanzero08/amanharini_os.git`).
 
@@ -84,6 +84,8 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
   - Workflow otomatis pada `push`/`pull_request` ke `main` untuk menjalankan `pnpm install --frozen-lockfile`, `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts`, dan `mvp-journey.test.ts` (terverifikasi hijau di GitHub Actions).
 - [x] **Token Cost & Quota Guardrails untuk Hermes** ([tokenQuota.ts](./server/lib/tokenQuota.ts), [hermes.ts](./server/adapters/hermes.ts), [orchestrator.ts](./server/orchestrator.ts), [server.ts](./server.ts), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx)):
   - Estimasi biaya USD per model (`estimateTokenCostUsd`), agregasi pemakaian harian/bulanan & per agent (`GET /api/v1/usage/summary`), pengaturan batas kuota (`PUT /api/v1/usage/quota` dengan RBAC `integration:manage`), guardrail `429 QUOTA_EXCEEDED` di `createAndDispatchJob`, serta panel **Pemakaian Token & Kuota Hermes** di *Integrations* (terverifikasi 24/24 di `mvp-journey.test.ts`).
+- [x] **Jadwal Otomatis `WF-01` & `AH-07` di n8n** ([server.ts](./server.ts), [wf-sched-content-discovery.json](./workflows/n8n/wf-sched-content-discovery.json), [wf-06-weekly-learning.json](./workflows/n8n/wf-06-weekly-learning.json)):
+  - Endpoint `POST /api/v1/internal/schedules/trigger` terproteksi `requireWebhookSecret` dengan idempotensi harian (`WF-01-DISCOVERY` & `WF-06-WEEKLY-LEARNING`) + workflow cron n8n (terverifikasi 25/25 di `mvp-journey.test.ts`).
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -132,12 +134,13 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Ditambahkan workflow CI GitHub Actions di [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`lint`, `build`, dan kedua suite integration test) dan terverifikasi lulus hijau (run `50742022788`).
 - Diimplementasikan **Token Cost & Quota Guardrails** ([tokenQuota.ts](./server/lib/tokenQuota.ts), `GET /api/v1/usage/summary`, `PUT /api/v1/usage/quota`, guardrail `429 QUOTA_EXCEEDED`, dan panel UI di *Integrations*); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (24/24).
 
+- Diimplementasikan **Jadwal Otomatis `WF-01` & `AH-07`** (`POST /api/v1/internal/schedules/trigger`, [wf-sched-content-discovery.json](./workflows/n8n/wf-sched-content-discovery.json), [wf-06-weekly-learning.json](./workflows/n8n/wf-06-weekly-learning.json)); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (25/25).
+
 ---
 
 ## Next Steps
 
-1. **Pengembangan Opsional Pasca-MVP**:
-   - **Jadwal Otomatis `WF-01` & `AH-07`** di n8n.
+1. *(Opsional)* Impor [wf-sched-content-discovery.json](./workflows/n8n/wf-sched-content-discovery.json) dan [wf-06-weekly-learning.json](./workflows/n8n/wf-06-weekly-learning.json) ke n8n (`http://localhost:5678`) bila ingin mengaktifkan jadwal cron otomatis.
 2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) dan integrasi OIDC bila dibutuhkan untuk deployment multi-tim.
 
 ---

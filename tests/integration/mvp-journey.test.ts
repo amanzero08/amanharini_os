@@ -1284,6 +1284,49 @@ try {
     assert.equal(resetQuota.status, 200);
   });
 
+  await runCase('Scheduled Triggers (WF-01 & AH-07): requires webhook secret & enforces daily idempotency', async () => {
+    process.env.N8N_WEBHOOK_SECRET = 'mvp-test-schedule-secret';
+    try {
+      const unauth = await jsonReq(baseUrl, '/api/v1/internal/schedules/trigger', {
+        method: 'POST',
+        body: JSON.stringify({ scheduleKey: 'WF-01-DISCOVERY' }),
+      });
+      assert.equal(unauth.status, 401);
+
+      const wf01 = await jsonReq(baseUrl, '/api/v1/internal/schedules/trigger', {
+        method: 'POST',
+        headers: { 'X-Webhook-Secret': 'mvp-test-schedule-secret' },
+        body: JSON.stringify({ scheduleKey: 'WF-01-DISCOVERY', topic: 'Kebaikan pagi hari' }),
+      });
+      assert.equal(wf01.status, 202);
+      assert.equal(wf01.body.data.deduplicated, false);
+      assert.equal(wf01.body.data.job.jobType, 'IDEA_GENERATION');
+
+      const wf06 = await jsonReq(baseUrl, '/api/v1/internal/schedules/trigger', {
+        method: 'POST',
+        headers: { 'X-Webhook-Secret': 'mvp-test-schedule-secret' },
+        body: JSON.stringify({ scheduleKey: 'WF-06-WEEKLY-LEARNING' }),
+      });
+      assert.equal(wf06.status, 202);
+      assert.equal(wf06.body.data.job.jobType, 'WEEKLY_LEARNING');
+
+      // Duplicate same-day trigger is deduplicated
+      const wf06Dup = await jsonReq(baseUrl, '/api/v1/internal/schedules/trigger', {
+        method: 'POST',
+        headers: { 'X-Webhook-Secret': 'mvp-test-schedule-secret' },
+        body: JSON.stringify({ scheduleKey: 'WF-06-WEEKLY-LEARNING' }),
+      });
+      assert.equal(wf06Dup.status, 200);
+      assert.equal(wf06Dup.body.data.deduplicated, true);
+
+      const auditRes = await jsonReq(baseUrl, '/api/v1/audit-logs', { headers: authHeaders(ownerToken) });
+      const actions = new Set((auditRes.body.data.logs as JsonRecord[]).map((l) => l.action));
+      assert.ok(actions.has('SCHEDULED_JOB_TRIGGERED'));
+    } finally {
+      delete process.env.N8N_WEBHOOK_SECRET;
+    }
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();
