@@ -60,6 +60,10 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - [x] **Phase 5 S3 Storage SDK, Workflow Lengkap & Version Diff UI** ([storage.ts](./server/adapters/storage.ts), [wf-01-content-discovery.json](./workflows/n8n/wf-01-content-discovery.json), [wf-sys-error-handler.json](./workflows/n8n/wf-sys-error-handler.json), [CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx)):
   - Implementasi `@aws-sdk/client-s3` (`ping`, `uploadObject`, `getObjectBytes`) terverifikasi `CONNECTED` (`LIVE`) & upload/download roundtrip ke bucket `amanharini-assets` pada Supabase Storage lokal (`http://127.0.0.1:55421/storage/v1/s3`).
   - Diekspor definisi workflow `WF-01` dan `WF-SYS-ERROR-HANDLER` serta ditambahkan diff baris versi di `CreativeWorkspace`.
+- [x] **Seleksi Rekomendasi Konstitusi untuk Revisi Naskah** ([CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx)):
+  - Rekomendasi dari review `AH-01` terbaru tampil sebagai daftar checkbox di panel *Editor Naskah* (`Pilih Semua` / `Kosongkan`) sehingga manusia bebas memilih rekomendasi mana yang ingin dijalankan `AH-05` atau diabaikan, disertai tombol *"Bawa ke Revisi Naskah (AH-05)"* pada kartu review di tab *Tinjauan Konstitusi*.
+- [x] **Uji Pilot 10 Konten & Workflow n8n Lengkap** ([wf-01-content-discovery.json](./workflows/n8n/wf-01-content-discovery.json), [wf-sys-error-handler.json](./workflows/n8n/wf-sys-error-handler.json)):
+  - `WF-01`, `WF-02`, dan `WF-SYS-ERROR-HANDLER` aktif di n8n (`http://localhost:5678`); uji E2E Pilot #3 (`AH-CNT-0004`) terverifikasi penuh di browser (`AH-05` `v2` + `AH-01` `REV-0003` + `APR-0004` rubrik `4.5/5`).
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -101,7 +105,8 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Menjalankan container `n8n` melalui `docker compose up -d n8n` (aktif di `http://localhost:5678`, `/healthz` mengembalikan `200 {"status":"ok"}`).
 - Menyelesaikan error `ERR_PNPM_IGNORED_BUILDS` dengan mengatur `allowBuilds` (`esbuild: true`) di [pnpm-workspace.yaml](file:///d:/projects/amanharini_os/pnpm-workspace.yaml) dan menjalankan `pnpm install`.
 - Verifikasi Fase 1 E2E di browser (`http://localhost:3000`): 13/13 view tampil bersih tanpa error konsol/network, dan alur Creative Workspace → Approval Center → Audit Logs berhasil diuji end-to-end.
-- Commit & push Phase 4 (`49754b7`), lalu diselesaikan **Phase 5**: `@aws-sdk/client-s3` di [storage.ts](file:///d:/projects/amanharini_os/server/adapters/storage.ts) + [server.ts](file:///d:/projects/amanharini_os/server.ts), bucket `amanharini-assets` di Supabase Storage lokal (`CONNECTED`, `LIVE`, roundtrip upload/download terverifikasi), workflow `WF-01` & `WF-SYS-ERROR-HANDLER` di `workflows/n8n/`, dan diff baris versi di `CreativeWorkspace.tsx`. Lulus `pnpm run lint`, `pnpm run build` (`650ms`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (18/18).
+- Diimpor & diaktifkan `WF-01` dan `WF-SYS-ERROR-HANDLER` di n8n, serta dijalankan uji Pilot 10 Konten di browser (`AH-CNT-0004`: `AH-05` `v2`, `AH-01` `REV-0003` `REVISE/PARTIAL`, `APR-0004` disetujui dengan rubrik `4.5/5`).
+- Ditambahkan fitur **Seleksi Rekomendasi Konstitusi** pada [CreativeWorkspace.tsx](file:///d:/projects/amanharini_os/src/components/CreativeWorkspace.tsx) agar rekomendasi `AH-01` muncul sebagai checkbox opsional di panel revisi `AH-05` dan tombol *"Bawa ke Revisi Naskah (AH-05)"* di tab *Tinjauan Konstitusi*; terverifikasi lulus `pnpm run lint` dan `pnpm run build` (`1.40s`).
 
 ---
 

@@ -75,6 +75,8 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
   const [editScript, setEditScript] = useState('');
   const [editCaption, setEditCaption] = useState('');
   const [aiFeedback, setAiFeedback] = useState('');
+  const [selectedRecs, setSelectedRecs] = useState<string[]>([]);
+  const [activeReviewForRevision, setActiveReviewForRevision] = useState<ConstitutionalReview | null>(null);
   const [workingAction, setWorkingAction] = useState<string | null>(null);
   const [compareLeft, setCompareLeft] = useState<number>(1);
   const [compareRight, setCompareRight] = useState<number>(1);
@@ -106,6 +108,12 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
       const detail = await apiRequest<ContentDetailPayload>(`/contents/${id}`);
       setSelectedDetail(detail);
       setDetailTab(tab);
+      setActiveReviewForRevision((prev) =>
+        prev && detail.reviews.some((r) => r.id === prev.id) ? prev : (detail.reviews[0] ?? null)
+      );
+      if (selectedDetail?.content.id !== detail.content.id) {
+        setSelectedRecs([]);
+      }
       const current = detail.versions.find((v) => v.id === detail.content.currentVersionId) ?? detail.versions[0];
       if (current) {
         setEditTitle(current.title);
@@ -240,6 +248,17 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
     }
   }
 
+  function buildRevisionFeedback(): string {
+    const manual = aiFeedback.trim();
+    if (selectedRecs.length > 0 && manual) {
+      return `Terapkan rekomendasi konstitusi berikut:\n- ${selectedRecs.join('\n- ')}\n\nCatatan tambahan manusia:\n${manual}`;
+    }
+    if (selectedRecs.length > 0) {
+      return `Terapkan rekomendasi konstitusi berikut:\n- ${selectedRecs.join('\n- ')}`;
+    }
+    return manual || 'Buat lebih sederhana, jujur, dan tidak menggurui.';
+  }
+
   async function runAgentJob(jobType: 'RESEARCH_BRIEF' | 'SCRIPT_GENERATION' | 'SCRIPT_REVISION' | 'CONSTITUTIONAL_REVIEW', agentCode: string) {
     if (!selectedDetail) return;
     setWorkingAction(jobType);
@@ -257,11 +276,14 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
             title: editTitle || selectedDetail.content.title,
             script: editScript,
             caption: editCaption,
-            feedback: aiFeedback || 'Buat lebih sederhana, jujur, dan tidak menggurui.',
+            feedback: jobType === 'SCRIPT_REVISION' ? buildRevisionFeedback() : (aiFeedback || 'Buat lebih sederhana, jujur, dan tidak menggurui.'),
           },
         }),
       });
       setAiFeedback('');
+      if (jobType === 'SCRIPT_REVISION') {
+        setSelectedRecs([]);
+      }
       if (res.job.status === 'FAILED') {
         setError(`Job ${res.job.jobCode} (${agentCode} · ${res.job.executionMode}) gagal diproses. Periksa Notifikasi atau Workflow Monitor untuk rincian.`);
       } else {
@@ -565,6 +587,65 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                   </button>
 
                   <div className="pt-2 border-t border-[#E3E8DF] space-y-2">
+                    {(() => {
+                      const rev = activeReviewForRevision ?? selectedDetail.reviews[0] ?? null;
+                      const recItems = rev
+                        ? rev.recommendations.length > 0
+                          ? rev.recommendations
+                          : rev.issues.map((iss) => `[${iss.rule}] ${iss.description}`)
+                        : [];
+                      if (!rev || recItems.length === 0) return null;
+                      return (
+                        <div className="rounded-lg border border-[#D4DACF] bg-[#FAF9F5] p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-[#2D332E]">
+                              Rekomendasi Konstitusi ({rev.reviewCode} · v{rev.contentVersion})
+                            </span>
+                            <div className="flex items-center gap-2 text-[10px]">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedRecs(recItems)}
+                                className="text-[#244536] hover:underline cursor-pointer"
+                              >
+                                Pilih Semua
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedRecs([])}
+                                className="text-[#5A635C] hover:underline cursor-pointer"
+                              >
+                                Kosongkan
+                              </button>
+                            </div>
+                          </div>
+                          <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                            {recItems.map((rec, idx) => {
+                              const checked = selectedRecs.includes(rec);
+                              return (
+                                <label key={idx} className="flex items-start gap-2 text-[11px] text-[#2D332E] cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      setSelectedRecs((prev) =>
+                                        e.target.checked ? [...prev, rec] : prev.filter((item) => item !== rec)
+                                      );
+                                    }}
+                                    className="mt-0.5 accent-[#244536]"
+                                  />
+                                  <span className="leading-snug">{rec}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[10px] text-[#5A635C]">
+                            {selectedRecs.length > 0
+                              ? `${selectedRecs.length} rekomendasi dipilih untuk dijalankan AH-05.`
+                              : 'Centang poin yang ingin dijalankan, atau biarkan kosong untuk mengabaikan.'}
+                          </p>
+                        </div>
+                      );
+                    })()}
                     <label className="block text-[11px] font-medium text-[#2D332E]">Catatan Revisi untuk AH-05</label>
                     <textarea
                       rows={3}
@@ -661,8 +742,27 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                         ))}
                       </ul>
                     </div>
-                    <div className="text-[11px] text-[#5A635C]">
-                      Dicatat {formatDateTimeId(rev.createdAt)} · Tinjauan manusia wajib: Ya
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="text-[11px] text-[#5A635C]">
+                        Dicatat {formatDateTimeId(rev.createdAt)} · Tinjauan manusia wajib: Ya
+                      </div>
+                      {canDirect && (rev.recommendations.length > 0 || rev.issues.length > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const items =
+                              rev.recommendations.length > 0
+                                ? rev.recommendations
+                                : rev.issues.map((iss) => `[${iss.rule}] ${iss.description}`);
+                            setActiveReviewForRevision(rev);
+                            setSelectedRecs(items);
+                            setDetailTab('editor');
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-[#244536] text-[#244536] hover:bg-[#EAE7DD] text-[11px] font-medium cursor-pointer"
+                        >
+                          Bawa ke Revisi Naskah (AH-05)
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
