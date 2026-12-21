@@ -10,7 +10,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Current State
 
-- **Status Umum**: Seluruh Phase 1–5 pasca-MVP telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 18/18) **lulus**.
+- **Status Umum**: Seluruh Phase 1–5 pasca-MVP + fitur Publishing Handoff Kit & Real-Time SSE telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 23/23) **lulus**.
 - **Mode Eksekusi Saat Ini**: Keempat adapter inti (**PostgreSQL Supabase**, **n8n**, **Hermes Runtime + Gemini**, dan **Object Storage S3 Supabase**) semuanya terverifikasi **`CONNECTED` · `LIVE`**. Fallback `SIMULATED_DEV` tetap dipertahankan untuk test terisolasi.
 - **Version Control**: Repositori Git sudah diinisialisasi di branch `main` dan terhubung ke `origin` (`https://github.com/amanzero08/amanharini_os.git`).
 

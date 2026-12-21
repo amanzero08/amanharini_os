@@ -39,6 +39,7 @@ import {
   toPublicUser,
   verifyPassword,
 } from './server/adapters/store.ts';
+import { onWorkforceEvent } from './server/lib/events.ts';
 import {
   createAndDispatchJob,
   createContentItemRecord,
@@ -726,6 +727,33 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
   // Protected API routes
   const api = express.Router();
   api.use(requireAuth as express.RequestHandler);
+
+  // Server-Sent Events (SSE) stream for real-time job, content, and notification updates
+  api.get('/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() })}\n\n`);
+
+    const unsubscribe = onWorkforceEvent((ev) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+    });
+
+    const keepalive = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 25_000);
+
+    req.on('close', () => {
+      clearInterval(keepalive);
+      unsubscribe();
+    });
+  });
 
   // Command Center overview (strictly derived from persisted state)
   api.get('/dashboard', (req, res) => {
@@ -1512,6 +1540,175 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       'MVP_MANUAL_PUBLISHING_ONLY',
       'Pada MVP v1.0, publikasi otomatis dinonaktifkan. Persetujuan tervalidasi; silakan publikasikan secara manual.'
     );
+  });
+
+  // Export Publishing Handoff Kit (Markdown or JSON) for approved/production content
+  api.get('/contents/:id/handoff-kit', requirePerm('content:read') as express.RequestHandler, (req, res) => {
+    const aReq = req as AuthedRequest;
+    const s = store.read();
+    const content = s.contents.find((c) => c.id === req.params.id || c.contentCode === req.params.id);
+    if (!content) return sendError(aReq, res, 404, 'CONTENT_NOT_FOUND', 'Konten tidak ditemukan.');
+
+    const ver = s.contentVersions.find((v) => v.id === content.currentVersionId) ?? null;
+    const isEligibleStatus = ['APPROVED', 'PRODUCTION', 'FINAL_REVIEW', 'PUBLISHED'].includes(content.status);
+    const validApprovals = s.approvals.filter(
+      (a) =>
+        a.targetType === 'CONTENT' &&
+        a.targetId === content.id &&
+        a.status === 'APPROVED' &&
+        a.targetVersion === ver?.versionNumber &&
+        a.targetHash === ver?.contentHash &&
+        !a.invalidatedAt
+    );
+
+    if (!isEligibleStatus && validApprovals.length === 0) {
+      return sendError(
+        aReq,
+        res,
+        409,
+        'HANDOFF_NOT_READY',
+        'Paket siap terbit hanya tersedia setelah naskah disetujui secara editorial oleh manusia.'
+      );
+    }
+
+    const latestReview =
+      s.constitutionalReviews
+        .filter((r) => r.contentId === content.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+    const assets = s.assets.filter((a) => a.contentId === content.id);
+    const versionNum = ver?.versionNumber ?? 1;
+
+    const mdLines: string[] = [
+      `# Publishing Handoff Kit — ${content.contentCode}`,
+      ``,
+      `**Judul:** ${content.title}`,
+      `**Pilar:** ${content.pillar}`,
+      `**Serial:** ${content.series}`,
+      `**Format:** ${content.format}`,
+      `**Tema:** ${content.theme ?? '—'}`,
+      `**Status:** ${content.status} (Approval: ${content.approvalStatus})`,
+      `**Versi Naskah:** v${versionNum} (\`${ver?.contentHash ?? '—'}\`)`,
+      `**Diekspor Pada:** ${new Date().toISOString()}`,
+      `**Diekspor Oleh:** ${aReq.user?.displayName ?? 'Pengguna'}`,
+      ``,
+      `---`,
+      ``,
+      `## 1. Naskah Final (v${versionNum})`,
+      ``,
+      ver?.script?.trim() || '_Naskah kosong._',
+      ``,
+      ...(ver?.caption?.trim() ? [`**Caption:**`, ``, ver.caption.trim(), ``] : []),
+    ];
+
+    if (ver?.researchBrief?.trim()) {
+      mdLines.push(`## 2. Ringkasan Riset (AH-02)`, ``, ver.researchBrief.trim(), ``);
+    }
+
+    if (content.productionBrief) {
+      mdLines.push(
+        `## 3. Rencana Produksi (AH-06)`,
+        ``,
+        `**Konsep Visual:** ${content.productionBrief.visual_concept}`,
+        ``,
+        `**Shot List:**`,
+        ...content.productionBrief.shot_list.map((item, idx) => `${idx + 1}. ${item}`),
+        ``
+      );
+      if (content.productionBrief.asset_checklist.length > 0) {
+        mdLines.push(
+          `**Checklist Aset:**`,
+          ...content.productionBrief.asset_checklist.map((item) => `- [ ] ${item}`),
+          ``
+        );
+      }
+      if (content.productionBrief.audio_notes) {
+        mdLines.push(`**Catatan Audio:** ${content.productionBrief.audio_notes}`, ``);
+      }
+    }
+
+    if (latestReview) {
+      mdLines.push(
+        `## 4. Tinjauan Konstitusi (AH-01)`,
+        ``,
+        `- **Keputusan:** ${latestReview.decision}`,
+        `- **Keselarasan:** ${latestReview.alignment}`,
+        `- **Isu:** ${latestReview.issues.length}`,
+        ...(latestReview.recommendations.length > 0
+          ? [`- **Rekomendasi:** ${latestReview.recommendations.join(' ')}`]
+          : []),
+        ``
+      );
+    }
+
+    mdLines.push(`## 5. Persetujuan Manusia (Versi v${versionNum})`, ``);
+    if (validApprovals.length === 0) {
+      mdLines.push(`- Belum ada catatan persetujuan aktif pada versi ini.`, ``);
+    } else {
+      for (const appr of validApprovals) {
+        const scorePart = appr.creativeRubric?.average ? ` · Skor Kualitas: ${appr.creativeRubric.average}/5` : '';
+        mdLines.push(
+          `- **${appr.approvalCode}** (${appr.approvalType}) — Disetujui oleh **${appr.approvedByLabel ?? 'Manusia'}** pada ${appr.decidedAt ?? appr.createdAt}${scorePart}`
+        );
+      }
+      mdLines.push(``);
+    }
+
+    mdLines.push(`## 6. Lampiran Aset Media (${assets.length})`, ``);
+    if (assets.length === 0) {
+      mdLines.push(`- Tidak ada aset media terlampir.`, ``);
+    } else {
+      for (const asset of assets) {
+        mdLines.push(
+          `- **${asset.fileName}** (\`${asset.mimeType}\`, ${asset.sizeBytes} bytes, SHA-256: \`${asset.sha256Hash.slice(0, 12)}...\`) — \`/api/v1/assets/${asset.id}/download\``
+        );
+      }
+      mdLines.push(``);
+    }
+
+    const markdown = mdLines.join('\n');
+
+    store.mutate(() => {
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user?.id ?? 'unknown',
+        actorLabel: aReq.user?.displayName ?? 'Pengguna',
+        action: 'HANDOFF_KIT_EXPORTED',
+        entityType: 'CONTENT',
+        entityId: content.id,
+        entityCode: content.contentCode,
+        eventPayload: {
+          versionNumber: versionNum,
+          format: req.query.format === 'markdown' ? 'markdown' : 'json',
+          assetCount: assets.length,
+        },
+        correlationId: aReq.requestId ?? 'unknown',
+      });
+    });
+
+    if (req.query.format === 'markdown') {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${content.contentCode}-v${versionNum}-handoff-kit.md"`);
+      res.send(markdown);
+      return;
+    }
+
+    res.json({
+      data: {
+        handoffKit: {
+          contentCode: content.contentCode,
+          title: content.title,
+          status: content.status,
+          approvalStatus: content.approvalStatus,
+          versionNumber: versionNum,
+          contentHash: ver?.contentHash ?? null,
+          approvals: validApprovals,
+          latestReview,
+          assets,
+          markdown,
+        },
+      },
+      meta: meta(aReq),
+    });
   });
 
   // Approvals

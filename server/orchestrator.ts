@@ -19,6 +19,7 @@ import {
 import { hermesAdapter, type HermesExecutionResult } from './adapters/hermes.ts';
 import { n8nAdapter } from './adapters/n8n.ts';
 import { store } from './adapters/store.ts';
+import { emitWorkforceEvent } from './lib/events.ts';
 import { sha256 } from './seed.ts';
 
 const PILOT_BLUEPRINTS: Array<{
@@ -765,4 +766,22 @@ export function handleJobCompletion(job: Job, result: HermesExecutionResult, ini
       }
     }
   });
+
+  emitWorkforceEvent({
+    type: 'JOB_UPDATED',
+    jobId: job.id,
+    targetId: job.relatedContentId ?? undefined,
+    status: effectiveStatus,
+  });
+  emitWorkforceEvent({
+    type: 'NOTIFICATION_CREATED',
+    jobId: job.id,
+    targetId: job.relatedContentId ?? undefined,
+  });
+  if (job.relatedContentId) {
+    emitWorkforceEvent({
+      type: 'CONTENT_UPDATED',
+      targetId: job.relatedContentId,
+    });
+  }
 }

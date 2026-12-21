@@ -1152,6 +1152,102 @@ try {
     assert.equal(updated.contentCount, 1);
   });
 
+  // =========================================================================
+  // FEATURE: Publishing Handoff Kit & SSE Real-Time Events
+  // =========================================================================
+  await runCase('Publishing Handoff Kit: blocks unapproved draft & exports approved markdown/json', async () => {
+    const draftRes = await jsonReq(baseUrl, '/api/v1/contents', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        title: 'Catatan Handoff Kit',
+        pillar: 'GOODNESS_WE_DO',
+        series: 'Little Goodness',
+        format: 'SHORT_VIDEO',
+        initialScript: 'Naskah awal untuk uji handoff kit.',
+      }),
+    });
+    assert.equal(draftRes.status, 201);
+    const hkContentId = draftRes.body.data.content.id as string;
+
+    // Unapproved DRAFT -> 409 HANDOFF_NOT_READY
+    const blockedRes = await jsonReq(baseUrl, `/api/v1/contents/${hkContentId}/handoff-kit`, {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(blockedRes.status, 409);
+    assert.equal(blockedRes.body.error.code, 'HANDOFF_NOT_READY');
+
+    // Run AH-01 review & human EDITORIAL approval
+    const revJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        jobType: 'CONSTITUTIONAL_REVIEW',
+        assignedAgentCode: 'AH-01',
+        relatedContentId: hkContentId,
+        input: {},
+      }),
+    });
+    assert.equal(revJob.status, 202);
+
+    const sub = await jsonReq(baseUrl, `/api/v1/contents/${hkContentId}/submit-approval`, {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({ approvalType: 'EDITORIAL' }),
+    });
+    assert.equal(sub.status, 201);
+    const apprId = sub.body.data.approval.id as string;
+
+    const dec = await jsonReq(baseUrl, `/api/v1/approvals/${apprId}/decision`, {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        decision: 'APPROVE',
+      }),
+    });
+    assert.equal(dec.status, 200);
+
+    // JSON handoff kit
+    const hkJson = await jsonReq(baseUrl, `/api/v1/contents/${hkContentId}/handoff-kit`, {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(hkJson.status, 200);
+    assert.ok(String(hkJson.body.data.handoffKit.markdown).includes('# Publishing Handoff Kit'));
+    assert.ok(hkJson.body.data.handoffKit.approvals.length >= 1);
+
+    // Markdown download handoff kit
+    const mdRes = await fetch(`${baseUrl}/api/v1/contents/${hkContentId}/handoff-kit?format=markdown`, {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(mdRes.status, 200);
+    assert.ok((mdRes.headers.get('content-type') ?? '').includes('text/markdown'));
+    const mdText = await mdRes.text();
+    assert.ok(mdText.includes('Naskah awal untuk uji handoff kit.'));
+
+    const auditRes = await jsonReq(baseUrl, '/api/v1/audit-logs', { headers: authHeaders(ownerToken) });
+    const actions = new Set((auditRes.body.data.logs as JsonRecord[]).map((l) => l.action));
+    assert.ok(actions.has('HANDOFF_KIT_EXPORTED'));
+  });
+
+  await runCase('SSE Real-Time Events: /api/v1/events requires auth & streams connected event', async () => {
+    const unauth = await fetch(`${baseUrl}/api/v1/events`);
+    assert.equal(unauth.status, 401);
+
+    const ac = new AbortController();
+    const sseRes = await fetch(`${baseUrl}/api/v1/events`, {
+      headers: { Authorization: `Bearer ${ownerToken}`, Accept: 'text/event-stream' },
+      signal: ac.signal,
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok((sseRes.headers.get('content-type') ?? '').includes('text/event-stream'));
+
+    const reader = sseRes.body!.getReader();
+    const { value } = await reader.read();
+    const chunk = new TextDecoder().decode(value);
+    assert.ok(chunk.includes('event: connected'));
+    ac.abort();
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();

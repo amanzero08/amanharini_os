@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, LogOut, Menu } from 'lucide-react';
 import type { PublicUser, UserNotification } from './shared/contracts.ts';
-import { apiRequest, formatShortTimeId, setAuthToken, type ViewId } from './lib/api.ts';
+import { apiRequest, formatShortTimeId, setAuthToken, subscribeWorkforceEvents, type ViewId } from './lib/api.ts';
 import { AuthGate } from './components/AuthGate.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { CommandCenter } from './components/CommandCenter.tsx';
@@ -95,6 +95,20 @@ export default function App() {
   useEffect(() => {
     void refreshBadge();
   }, [refreshBadge]);
+
+  useEffect(() => {
+    if (!user) return;
+    return subscribeWorkforceEvents((ev) => {
+      if (
+        ev.type === 'NOTIFICATION_CREATED' ||
+        ev.type === 'JOB_UPDATED' ||
+        ev.type === 'CONTENT_UPDATED' ||
+        ev.type === 'APPROVAL_UPDATED'
+      ) {
+        void refreshBadge();
+      }
+    });
+  }, [user, refreshBadge]);
 
   function handleNavigate(view: ViewId, context?: { contentId?: string; approvalId?: string }) {
     setContextContentId(context?.contentId);

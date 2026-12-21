@@ -18,7 +18,7 @@ import {
   type Job,
   type PublicUser,
 } from '../shared/contracts.ts';
-import { apiRequest, formatDateTimeId, formatShortTimeId, getAuthToken, getToneTextClass } from '../lib/api.ts';
+import { apiRequest, downloadHandoffKit, formatDateTimeId, formatShortTimeId, getAuthToken, getToneTextClass, subscribeWorkforceEvents } from '../lib/api.ts';
 
 interface ContentListItem extends ContentItem {
   latestReview: ConstitutionalReview | null;
@@ -187,11 +187,25 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
   );
 
   useEffect(() => {
+    if (!selectedDetail) return;
+    const contentId = selectedDetail.content.id;
+    return subscribeWorkforceEvents((ev) => {
+      if ((ev.type === 'JOB_UPDATED' || ev.type === 'CONTENT_UPDATED') && ev.targetId === contentId) {
+        void openDetail(contentId, detailTab).then(() => {
+          void loadList();
+          onDataChanged();
+        });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDetail?.content.id, detailTab]);
+
+  useEffect(() => {
     if (!selectedDetail || !hasPendingJob) return;
     let cancelled = false;
     let polls = 0;
     const timer = window.setInterval(() => {
-      if (cancelled || polls >= 30) {
+      if (cancelled || polls >= 12) {
         window.clearInterval(timer);
         return;
       }
@@ -200,7 +214,7 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
         void loadList();
         onDataChanged();
       });
-    }, 2000);
+    }, 10000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -617,14 +631,30 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                 <p className="text-xs text-[#5A635C] leading-relaxed">
                   Persetujuan editorial tidak otomatis menjadi persetujuan publikasi. Pada MVP v1.0, publikasi dilakukan secara manual setelah verifikasi izin manusia.
                 </p>
-                {canWrite && c.status === 'APPROVED' && (
-                  <button
-                    onClick={() => void handleSubmitApproval('PUBLICATION')}
-                    className="px-4 py-2 rounded-lg border border-[#244536] text-[#244536] hover:bg-[#F2F0E8] text-xs font-medium cursor-pointer"
-                  >
-                    Ajukan Izin Publikasi (Manual)
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {canWrite && c.status === 'APPROVED' && (
+                    <button
+                      onClick={() => void handleSubmitApproval('PUBLICATION')}
+                      className="px-4 py-2 rounded-lg border border-[#244536] text-[#244536] hover:bg-[#F2F0E8] text-xs font-medium cursor-pointer"
+                    >
+                      Ajukan Izin Publikasi (Manual)
+                    </button>
+                  )}
+                  {(c.status === 'APPROVED' || c.status === 'PRODUCTION' || c.status === 'FINAL_REVIEW' || c.status === 'PUBLISHED') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        void downloadHandoffKit(c.id, c.contentCode).catch((err) => {
+                          setError(err instanceof Error ? err.message : 'Gagal mengunduh Publishing Handoff Kit.');
+                        });
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer"
+                    >
+                      Unduh Publishing Handoff Kit (.md)
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
             <div className="lg:col-span-5 space-y-4">
