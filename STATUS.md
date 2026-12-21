@@ -76,7 +76,10 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - [x] **Approval `LearningRecord` (`AH-07` Continuous Learning)** ([server.ts](./server.ts), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx)):
   - Endpoint `PATCH /api/v1/intelligence/learnings/:id/decision` (`APPROVED` / `ARCHIVED`, promosi otomatis ke `APPROVED_IMPROVEMENT`) beserta tombol keputusan di *Intelligence & Learning Center* (terverifikasi di `mvp-journey.test.ts`).
 - [x] **Dockerize Aplikasi & Reverse Proxy HTTPS** ([Dockerfile](./Dockerfile), [.dockerignore](./.dockerignore), [Caddyfile](./Caddyfile), [docker-compose.yml](./docker-compose.yml)):
-  - Multi-stage `Dockerfile` + `Caddyfile` + `docker-compose.yml` (`profiles: ["production"]`) tervalidasi via `docker compose config`.
+  - Multi-stage `Dockerfile` + `Caddyfile` + `docker-compose.yml` (`profiles: ["production"]`) tervalidasi via `docker compose config`, smoke test container (`~3s` startup), dan uji reverse proxy `caddy:2-alpine` (`200 OK` + security headers).
+- [x] **Publishing Handoff Kit & Real-Time SSE Updates** ([events.ts](./server/lib/events.ts), [server.ts](./server.ts), [orchestrator.ts](./server/orchestrator.ts), [api.ts](./src/lib/api.ts), [App.tsx](./src/App.tsx), [CreativeWorkspace.tsx](./src/components/CreativeWorkspace.tsx)):
+  - Endpoint `GET /api/v1/contents/:id/handoff-kit` (`json` / `markdown` download, guard `409 HANDOFF_NOT_READY`, audit `HANDOFF_KIT_EXPORTED`) dan tombol unduh di *Creative Workspace*.
+  - Stream SSE `GET /api/v1/events` + `subscribeWorkforceEvents` (`fetch` + `ReadableStream` dengan Bearer token di memori JS) untuk pembaruan instan notifikasi dan status job (terverifikasi 23/23 di `mvp-journey.test.ts`).
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -92,9 +95,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
    - **Bukti**: Instalasi `@prisma/client` dan `prisma` gagal akibat timeout koneksi registry npm yang lambat (`1–21 KiB/s`). Sebagai solusi ringan yang kompatibel dengan skema di `database/prisma/schema.prisma`, digunakan driver `pg` (`8.23.1`) di [store.ts](file:///d:/projects/amanharini_os/server/adapters/store.ts) dan migrasi SQL di [001_init_workforce_os.sql](file:///d:/projects/amanharini_os/database/migrations/001_init_workforce_os.sql).
 2. **Konflik Port PostgreSQL Host saat Menjalankan Seluruh `docker-compose.yml`**
    - **Bukti**: Port `5432` sudah digunakan oleh container `aman-postgres`, sehingga service `n8n` dijalankan terpisah dengan `docker compose up -d n8n`.
-3. **Konektivitas S3 Object Storage Belum Diimplementasikan**
-   - **Bukti**: `server/adapters/storage.ts` hanya mengecek keberadaan `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` tanpa operasi SDK S3.
-4. **Perbedaan Stack Referensi vs Implementasi Aktual**
+3. **Perbedaan Stack Referensi vs Implementasi Aktual**
    - **Bukti**: `referensi/AMANHARINI Workforce OS Technical Design Specification v1.0.md` merekomendasikan Next.js + NestJS, sedangkan implementasi aktual menggunakan Express (`server.ts`) + React/Vite (`src/`).
 
 ---
@@ -121,13 +122,18 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Diimpor & diaktifkan `WF-01` dan `WF-SYS-ERROR-HANDLER` di n8n, serta dijalankan uji Pilot 10 Konten di browser (`AH-CNT-0004`: `AH-05` `v2`, `AH-01` `REV-0003` `REVISE/PARTIAL`, `APR-0004` disetujui dengan rubrik `4.5/5`).
 - Ditambahkan fitur **Seleksi Rekomendasi Konstitusi** pada [CreativeWorkspace.tsx](file:///d:/projects/amanharini_os/src/components/CreativeWorkspace.tsx) agar rekomendasi `AH-01` muncul sebagai checkbox opsional di panel revisi `AH-05` dan tombol *"Bawa ke Revisi Naskah (AH-05)"* di tab *Tinjauan Konstitusi*; terverifikasi lulus `pnpm run lint` dan `pnpm run build` (`1.40s`).
 - Diselesaikan **Approval `LearningRecord`** (`PATCH /api/v1/intelligence/learnings/:id/decision`, UI tombol Setujui/Arsipkan, + test) dan **Dockerize Aplikasi** (`Dockerfile` multi-stage, `.dockerignore`, `Caddyfile` HTTPS, dan update `docker-compose.yml`). Lulus `pnpm run lint`, `pnpm run build`, `docker compose --profile production config`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (21/21).
-- Dioptimalkan stage `runner` di [Dockerfile](./Dockerfile) (menghapus `corepack` runtime dan menjalankan `./node_modules/.bin/tsx server.ts` langsung); terverifikasi `docker build` & smoke test container (`GET /api/v1/health` `200`, `GET /` `200`, startup ~3 detik tanpa unduhan `pnpm` saat runtime).
+- Dioptimalkan stage `runner` di [Dockerfile](./Dockerfile) (menghapus `corepack` runtime dan menjalankan `./node_modules/.bin/tsx server.ts` langsung); terverifikasi `docker build` & smoke test container (`GET /api/v1/health` `200`, `GET /` `200`, startup ~3 detik tanpa unduhan `pnpm` saat runtime), serta uji reverse proxy [Caddyfile](./Caddyfile) (`caddy:2-alpine`).
+- Diimplementasikan **Publishing Handoff Kit** (`GET /api/v1/contents/:id/handoff-kit`) dan **Real-Time SSE Updates** ([events.ts](./server/lib/events.ts), `GET /api/v1/events`, `subscribeWorkforceEvents`); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (23/23), lalu di-push ke `origin/main` (`3bb95d1`).
+- Restart `pnpm dev` dengan `.env` terbaru dan terverifikasi keempat adapter (`postgres`, `hermes`, `n8n`, `storage`) berstatus `CONNECTED · LIVE`.
 
 ---
 
 ## Next Steps
 
-1. **Restart `pnpm dev`** jika masih berjalan dengan `.env` lama agar `Object Storage (S3-Compatible)` ikut tampil `CONNECTED · LIVE` di menu **Integrations**.
+1. **Pengembangan Opsional Pasca-MVP**:
+   - **CI Pipeline (GitHub Actions)** untuk `lint`, `build`, dan integration test otomatis.
+   - **Token Cost & Quota Guardrails** untuk Hermes (`estimatedCostUsd`).
+   - **Jadwal Otomatis `WF-01` & `AH-07`** di n8n.
 2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) dan integrasi OIDC bila dibutuhkan untuk deployment multi-tim.
 
 ---
