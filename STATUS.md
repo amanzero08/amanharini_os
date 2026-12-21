@@ -121,6 +121,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Diimpor & diaktifkan `WF-01` dan `WF-SYS-ERROR-HANDLER` di n8n, serta dijalankan uji Pilot 10 Konten di browser (`AH-CNT-0004`: `AH-05` `v2`, `AH-01` `REV-0003` `REVISE/PARTIAL`, `APR-0004` disetujui dengan rubrik `4.5/5`).
 - Ditambahkan fitur **Seleksi Rekomendasi Konstitusi** pada [CreativeWorkspace.tsx](file:///d:/projects/amanharini_os/src/components/CreativeWorkspace.tsx) agar rekomendasi `AH-01` muncul sebagai checkbox opsional di panel revisi `AH-05` dan tombol *"Bawa ke Revisi Naskah (AH-05)"* di tab *Tinjauan Konstitusi*; terverifikasi lulus `pnpm run lint` dan `pnpm run build` (`1.40s`).
 - Diselesaikan **Approval `LearningRecord`** (`PATCH /api/v1/intelligence/learnings/:id/decision`, UI tombol Setujui/Arsipkan, + test) dan **Dockerize Aplikasi** (`Dockerfile` multi-stage, `.dockerignore`, `Caddyfile` HTTPS, dan update `docker-compose.yml`). Lulus `pnpm run lint`, `pnpm run build`, `docker compose --profile production config`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (21/21).
+- Dioptimalkan stage `runner` di [Dockerfile](./Dockerfile) (menghapus `corepack` runtime dan menjalankan `./node_modules/.bin/tsx server.ts` langsung); terverifikasi `docker build` & smoke test container (`GET /api/v1/health` `200`, `GET /` `200`, startup ~3 detik tanpa unduhan `pnpm` saat runtime).
 
 ---
 
