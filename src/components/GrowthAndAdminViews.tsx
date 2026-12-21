@@ -555,12 +555,35 @@ export function IntegrationsView({ user }: { user: PublicUser }) {
   const [pinging, setPinging] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [usageData, setUsageData] = useState<{
+    summary: {
+      todayTokens: number;
+      todayEstimatedCostUsd: number;
+      monthTokens: number;
+      monthEstimatedCostUsd: number;
+      quotaStatus: 'OK' | 'WARNING' | 'EXCEEDED';
+      quotaMessage: string | null;
+      byAgent: Array<{ agentCode: string; jobCount: number; totalTokens: number; estimatedCostUsd: number }>;
+    };
+    quota: { dailyTokenLimit: number | null; monthlyBudgetUsd: number | null; warnThresholdPct: number };
+  } | null>(null);
+  const [dailyLimitInput, setDailyLimitInput] = useState('');
+  const [monthlyBudgetInput, setMonthlyBudgetInput] = useState('');
+  const [savingQuota, setSavingQuota] = useState(false);
 
   const canManage = user.permissions.includes('integration:manage');
 
   async function load() {
-    const r = await apiRequest<IntegrationsPayload>('/integrations');
+    const [r, u] = await Promise.all([
+      apiRequest<IntegrationsPayload>('/integrations'),
+      apiRequest<typeof usageData>('/usage/summary'),
+    ]);
     setPayload(r);
+    setUsageData(u);
+    if (u) {
+      setDailyLimitInput(u.quota.dailyTokenLimit !== null ? String(u.quota.dailyTokenLimit) : '');
+      setMonthlyBudgetInput(u.quota.monthlyBudgetUsd !== null ? String(u.quota.monthlyBudgetUsd) : '');
+    }
   }
 
   useEffect(() => {
@@ -603,6 +626,33 @@ export function IntegrationsView({ user }: { user: PublicUser }) {
       setNotice(err instanceof Error ? err.message : 'Gagal menjalankan rekonsiliasi outbox.');
     } finally {
       setReconciling(false);
+    }
+  }
+
+  async function handleSaveQuota(e: FormEvent) {
+    e.preventDefault();
+    setSavingQuota(true);
+    setNotice(null);
+    try {
+      const dailyNum = dailyLimitInput.trim() ? Number(dailyLimitInput.trim()) : null;
+      const monthlyNum = monthlyBudgetInput.trim() ? Number(monthlyBudgetInput.trim()) : null;
+      const res = await apiRequest<{
+        quota: { dailyTokenLimit: number | null; monthlyBudgetUsd: number | null; warnThresholdPct: number };
+        summary: NonNullable<typeof usageData>['summary'];
+      }>('/usage/quota', {
+        method: 'PUT',
+        body: JSON.stringify({
+          dailyTokenLimit: dailyNum,
+          monthlyBudgetUsd: monthlyNum,
+          warnThresholdPct: usageData?.quota.warnThresholdPct ?? 80,
+        }),
+      });
+      setUsageData({ quota: res.quota, summary: res.summary });
+      setNotice('Batas kuota token & anggaran Hermes berhasil diperbarui.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Gagal menyimpan batas kuota.');
+    } finally {
+      setSavingQuota(false);
     }
   }
 
@@ -744,6 +794,96 @@ export function IntegrationsView({ user }: { user: PublicUser }) {
           </p>
         </div>
       </div>
+
+      {usageData && (
+        <div className="border border-[#E3E8DF] rounded-xl p-6 bg-[#FAF9F5] space-y-4 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="font-serif text-lg font-semibold text-[#2D332E]">Pemakaian Token & Kuota Hermes</h3>
+              <p className="text-[#5A635C]">
+                Estimasi biaya & guardrail pemakaian token harian/bulanan dari eksekusi Hermes Live.
+              </p>
+            </div>
+            <span className={getToneTextClass(usageData.summary.quotaStatus === 'EXCEEDED' ? 'FAILED' : usageData.summary.quotaStatus === 'WARNING' ? 'PENDING' : 'ACTIVE')}>
+              Status Kuota: {usageData.summary.quotaStatus}
+            </span>
+          </div>
+
+          {usageData.summary.quotaMessage && (
+            <div className="px-3.5 py-2.5 rounded-lg bg-[#F2F0E8] border border-[#D4DACF] text-[#8A6118]">
+              {usageData.summary.quotaMessage}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono tabular-nums pt-1">
+            <div>
+              <div className="text-[#5A635C] font-sans text-[11px]">Token Hari Ini</div>
+              <div className="text-lg text-[#2D332E]">{usageData.summary.todayTokens.toLocaleString('id-ID')}</div>
+            </div>
+            <div>
+              <div className="text-[#5A635C] font-sans text-[11px]">Biaya Hari Ini</div>
+              <div className="text-lg text-[#2D332E]">${usageData.summary.todayEstimatedCostUsd.toFixed(4)}</div>
+            </div>
+            <div>
+              <div className="text-[#5A635C] font-sans text-[11px]">Token Bulan Ini</div>
+              <div className="text-lg text-[#2D332E]">{usageData.summary.monthTokens.toLocaleString('id-ID')}</div>
+            </div>
+            <div>
+              <div className="text-[#5A635C] font-sans text-[11px]">Estimasi Biaya Bulan Ini</div>
+              <div className="text-lg text-[#244536]">${usageData.summary.monthEstimatedCostUsd.toFixed(4)}</div>
+            </div>
+          </div>
+
+          {usageData.summary.byAgent.length > 0 && (
+            <div className="pt-3 border-t border-[#E3E8DF] space-y-1.5">
+              <div className="text-[11px] text-[#5A635C]">Rincian Pemakaian per Agent</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {usageData.summary.byAgent.map((ag) => (
+                  <div key={ag.agentCode} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#F2F0E8]/70 font-mono text-[11px]">
+                    <span className="text-[#2D332E] font-medium">{ag.agentCode} ({ag.jobCount} job)</span>
+                    <span className="text-[#5A635C]">{ag.totalTokens.toLocaleString('id-ID')} tok · ${ag.estimatedCostUsd.toFixed(4)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {canManage && (
+            <form onSubmit={(e) => void handleSaveQuota(e)} className="pt-3 border-t border-[#E3E8DF] grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] text-[#5A635C] mb-1">Batas Token Harian (kosong = tanpa batas)</label>
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="cth. 200000"
+                  value={dailyLimitInput}
+                  onChange={(e) => setDailyLimitInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D4DACF] bg-white text-xs text-[#2D332E]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#5A635C] mb-1">Batas Anggaran Bulanan USD (kosong = tanpa batas)</label>
+                <input
+                  type="number"
+                  min={0.01}
+                  step={0.01}
+                  placeholder="cth. 10.00"
+                  value={monthlyBudgetInput}
+                  onChange={(e) => setMonthlyBudgetInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D4DACF] bg-white text-xs text-[#2D332E]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingQuota}
+                className="px-4 py-2 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer disabled:opacity-60"
+              >
+                {savingQuota ? 'Menyimpan...' : 'Simpan Batas Kuota'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -50,6 +50,13 @@ import {
 import { WORKFLOW_DEFINITIONS, sha256 } from './server/seed.ts';
 import { logger } from './server/lib/logger.ts';
 import { createRateLimiter } from './server/lib/rateLimit.ts';
+import {
+  MODEL_PRICING_TABLE,
+  computeTokenUsageSummary,
+  estimateTokenCostUsd,
+  getDefaultTokenQuota,
+  tokenQuotaSchema,
+} from './server/lib/tokenQuota.ts';
 
 if (!process.env.WORKFORCE_STORE_PATH) {
   dotenv.config();
@@ -465,6 +472,11 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
     });
   });
 
+  const recentHermesUsageByJobId = new Map<
+    string,
+    { promptTokens: number; completionTokens: number; totalTokens: number; estimatedCostUsd: number | 'UNKNOWN' }
+  >();
+
   // Internal Hermes adapter execution endpoint for external n8n workflows
   app.post('/api/v1/internal/hermes/execute', requireWebhookSecret as express.RequestHandler, async (req, res) => {
     const aReq = req as AuthedRequest;
@@ -506,6 +518,13 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       knowledgeContext,
       input: job.inputPayload,
     });
+    if (result.metadata.usage) {
+      recentHermesUsageByJobId.set(job.id, result.metadata.usage);
+      if (recentHermesUsageByJobId.size > 200) {
+        const oldestKey = recentHermesUsageByJobId.keys().next().value;
+        if (oldestKey) recentHermesUsageByJobId.delete(oldestKey);
+      }
+    }
     res.setHeader('X-Correlation-Id', job.correlationId);
     res.json({ data: result, meta: meta(aReq) });
   });
@@ -669,6 +688,18 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       }
     });
 
+    const callbackUsage = body.usage
+      ? {
+          promptTokens: body.usage.promptTokens,
+          completionTokens: body.usage.completionTokens,
+          totalTokens: body.usage.totalTokens,
+          estimatedCostUsd:
+            body.usage.estimatedCostUsd ??
+            estimateTokenCostUsd(body.model, body.usage.promptTokens, body.usage.completionTokens),
+        }
+      : recentHermesUsageByJobId.get(job.id);
+    recentHermesUsageByJobId.delete(job.id);
+
     handleJobCompletion(
       job,
       {
@@ -682,6 +713,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
           constitutionVersion: body.constitution_version ?? '1.0',
           agentConfigVersion: body.agent_config_version ?? 1,
           runtime: 'HERMES',
+          ...(callbackUsage ? { usage: callbackUsage } : {}),
           model: body.model ?? 'hermes-agent',
           durationMs,
           attempts: 1,
@@ -1019,7 +1051,12 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       });
       res.status(deduplicated ? 200 : 202).json({ data: { job, deduplicated }, meta: meta(aReq) });
     } catch (err) {
-      sendError(aReq, res, 400, 'JOB_CREATION_FAILED', err instanceof Error ? err.message : 'Gagal membuat job.');
+      const msg = err instanceof Error ? err.message : 'Gagal membuat job.';
+      if (msg.startsWith('QUOTA_EXCEEDED:')) {
+        sendError(aReq, res, 429, 'QUOTA_EXCEEDED', msg.replace('QUOTA_EXCEEDED:', '').trim());
+        return;
+      }
+      sendError(aReq, res, 400, 'JOB_CREATION_FAILED', msg);
     }
   });
 
@@ -2531,6 +2568,49 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       });
     });
     res.json({ data: summary, meta: meta(aReq) });
+  });
+
+  // Token Cost & Quota Guardrails
+  api.get('/usage/summary', (req, res) => {
+    const aReq = req as AuthedRequest;
+    const s = store.read();
+    const quota = s.tokenQuota ?? getDefaultTokenQuota();
+    const summary = computeTokenUsageSummary(s.jobEvents, s.jobs, quota);
+    res.json({
+      data: {
+        summary,
+        quota,
+        pricingTable: MODEL_PRICING_TABLE,
+      },
+      meta: meta(aReq),
+    });
+  });
+
+  api.put('/usage/quota', requirePerm('integration:manage') as express.RequestHandler, (req, res) => {
+    const aReq = req as AuthedRequest;
+    const parsed = tokenQuotaSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendError(aReq, res, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Konfigurasi kuota tidak valid.', parsed.error.issues);
+      return;
+    }
+    const updatedQuota = parsed.data;
+    store.mutate((draft) => {
+      draft.tokenQuota = updatedQuota;
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user!.id,
+        actorLabel: aReq.user!.displayName,
+        action: 'TOKEN_QUOTA_UPDATED',
+        entityType: 'INTEGRATION',
+        entityId: 'hermes-quota',
+        entityCode: 'QUOTA',
+        eventPayload: updatedQuota,
+        correlationId: reqId(aReq),
+      });
+    });
+    const s = store.read();
+    const summary = computeTokenUsageSummary(s.jobEvents, s.jobs, updatedQuota);
+    res.json({ data: { quota: updatedQuota, summary }, meta: meta(aReq) });
   });
 
   // Users & Roles

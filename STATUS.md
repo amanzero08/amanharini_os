@@ -10,7 +10,7 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 
 ## Current State
 
-- **Status Umum**: Seluruh Phase 1–5 pasca-MVP + fitur Publishing Handoff Kit & Real-Time SSE telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 23/23) **lulus**.
+- **Status Umum**: Seluruh Phase 1–5 pasca-MVP + fitur Publishing Handoff Kit, Real-Time SSE, CI Pipeline, dan Token Cost & Quota Guardrails telah selesai dan terverifikasi. Dependensi terpasang via `pnpm` (termasuk `pg` dan `@aws-sdk/client-s3`). Type-check, production build, dan kedua integration test suite (`workforce-integrations.test.ts` 7/7, `mvp-journey.test.ts` 24/24) **lulus**.
 - **Mode Eksekusi Saat Ini**: Keempat adapter inti (**PostgreSQL Supabase**, **n8n**, **Hermes Runtime + Gemini**, dan **Object Storage S3 Supabase**) semuanya terverifikasi **`CONNECTED` · `LIVE`**. Fallback `SIMULATED_DEV` tetap dipertahankan untuk test terisolasi.
 - **Version Control**: Repositori Git sudah diinisialisasi di branch `main` dan terhubung ke `origin` (`https://github.com/amanzero08/amanharini_os.git`).
 
@@ -81,7 +81,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
   - Endpoint `GET /api/v1/contents/:id/handoff-kit` (`json` / `markdown` download, guard `409 HANDOFF_NOT_READY`, audit `HANDOFF_KIT_EXPORTED`) dan tombol unduh di *Creative Workspace*.
   - Stream SSE `GET /api/v1/events` + `subscribeWorkforceEvents` (`fetch` + `ReadableStream` dengan Bearer token di memori JS) untuk pembaruan instan notifikasi dan status job (terverifikasi 23/23 di `mvp-journey.test.ts`).
 - [x] **CI Pipeline GitHub Actions** ([ci.yml](./.github/workflows/ci.yml)):
-  - Workflow otomatis pada `push`/`pull_request` ke `main` untuk menjalankan `pnpm install --frozen-lockfile`, `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts`, dan `mvp-journey.test.ts`.
+  - Workflow otomatis pada `push`/`pull_request` ke `main` untuk menjalankan `pnpm install --frozen-lockfile`, `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts`, dan `mvp-journey.test.ts` (terverifikasi hijau di GitHub Actions).
+- [x] **Token Cost & Quota Guardrails untuk Hermes** ([tokenQuota.ts](./server/lib/tokenQuota.ts), [hermes.ts](./server/adapters/hermes.ts), [orchestrator.ts](./server/orchestrator.ts), [server.ts](./server.ts), [GrowthAndAdminViews.tsx](./src/components/GrowthAndAdminViews.tsx)):
+  - Estimasi biaya USD per model (`estimateTokenCostUsd`), agregasi pemakaian harian/bulanan & per agent (`GET /api/v1/usage/summary`), pengaturan batas kuota (`PUT /api/v1/usage/quota` dengan RBAC `integration:manage`), guardrail `429 QUOTA_EXCEEDED` di `createAndDispatchJob`, serta panel **Pemakaian Token & Kuota Hermes** di *Integrations* (terverifikasi 24/24 di `mvp-journey.test.ts`).
 - [x] **Verifikasi Integrasi Live n8n**:
   - Container n8n lokal aktif di `http://localhost:5678`, workflow [wf-02-creative-development.json](file:///d:/projects/amanharini_os/workflows/n8n/wf-02-creative-development.json) ter-publish, ping `/healthz` (`CONNECTED`, `35 ms`), dan eksekusi live `RUN-0001` (`JOB-0001`) berstatus `COMPLETED` (`LIVE`).
 - [x] **Verifikasi Integrasi Live Hermes Runtime**:
@@ -127,14 +129,14 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Dioptimalkan stage `runner` di [Dockerfile](./Dockerfile) (menghapus `corepack` runtime dan menjalankan `./node_modules/.bin/tsx server.ts` langsung); terverifikasi `docker build` & smoke test container (`GET /api/v1/health` `200`, `GET /` `200`, startup ~3 detik tanpa unduhan `pnpm` saat runtime), serta uji reverse proxy [Caddyfile](./Caddyfile) (`caddy:2-alpine`).
 - Diimplementasikan **Publishing Handoff Kit** (`GET /api/v1/contents/:id/handoff-kit`) dan **Real-Time SSE Updates** ([events.ts](./server/lib/events.ts), `GET /api/v1/events`, `subscribeWorkforceEvents`); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (23/23), lalu di-push ke `origin/main` (`3bb95d1`).
 - Restart `pnpm dev` dengan `.env` terbaru dan terverifikasi keempat adapter (`postgres`, `hermes`, `n8n`, `storage`) berstatus `CONNECTED · LIVE`.
-- Ditambahkan workflow CI GitHub Actions di [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`lint`, `build`, dan kedua suite integration test).
+- Ditambahkan workflow CI GitHub Actions di [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`lint`, `build`, dan kedua suite integration test) dan terverifikasi lulus hijau (run `50742022788`).
+- Diimplementasikan **Token Cost & Quota Guardrails** ([tokenQuota.ts](./server/lib/tokenQuota.ts), `GET /api/v1/usage/summary`, `PUT /api/v1/usage/quota`, guardrail `429 QUOTA_EXCEEDED`, dan panel UI di *Integrations*); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (24/24).
 
 ---
 
 ## Next Steps
 
 1. **Pengembangan Opsional Pasca-MVP**:
-   - **Token Cost & Quota Guardrails** untuk Hermes (`estimatedCostUsd`).
    - **Jadwal Otomatis `WF-01` & `AH-07`** di n8n.
 2. *(Jangka panjang)* **Migrasi Stack ADR-002** (NestJS + Next.js + Prisma) dan integrasi OIDC bila dibutuhkan untuk deployment multi-tim.
 

@@ -88,7 +88,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { job_id: $json.data.jobId, callback_id: $json.data.jobId + ':' + $('Webhook Trigger (JOB_CREATED)').item.json.body.execution_id, execution_id: $('Webhook Trigger (JOB_CREATED)').item.json.body.execution_id, correlation_id: $json.data.correlationId, agent_code: $json.data.agentCode, status: $json.data.status, duration_ms: $json.data.metadata.durationMs, constitution_version: $json.data.metadata.constitutionVersion, agent_config_version: $json.data.metadata.agentConfigVersion, model: $json.data.metadata.model, output: $json.data.output, error_code: $json.data.error?.code, error_message: $json.data.error?.message } }}"
+        "jsonBody": "={{ { job_id: $json.data.jobId, callback_id: $json.data.jobId + ':' + $('Webhook Trigger (JOB_CREATED)').item.json.body.execution_id, execution_id: $('Webhook Trigger (JOB_CREATED)').item.json.body.execution_id, correlation_id: $json.data.correlationId, agent_code: $json.data.agentCode, status: $json.data.status, duration_ms: $json.data.metadata.durationMs, constitution_version: $json.data.metadata.constitutionVersion, agent_config_version: $json.data.metadata.agentConfigVersion, model: $json.data.metadata.model, usage: $json.data.metadata.usage, output: $json.data.output, error_code: $json.data.error?.code, error_message: $json.data.error?.message } }}"
       },
       "name": "Validate, Persist Result & Notify User",
       "type": "n8n-nodes-base.httpRequest",

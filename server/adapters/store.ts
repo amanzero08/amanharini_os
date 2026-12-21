@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { syncStateInTransaction } from './postgresSync.ts';
 import { logger } from '../lib/logger.ts';
+import type { TokenQuotaConfig } from '../lib/tokenQuota.ts';
 import type {
   Agent,
   AgentConfigVersion,
@@ -86,6 +87,7 @@ export interface StoreState {
   processedCallbacks: ProcessedCallback[];
   notifications: UserNotification[];
   auditLogs: AuditLog[];
+  tokenQuota?: TokenQuotaConfig;
 }
 
 export function toPublicUser(u: StoredUser): PublicUser {

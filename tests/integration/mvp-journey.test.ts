@@ -1248,6 +1248,42 @@ try {
     ac.abort();
   });
 
+  await runCase('Token Cost & Quota Guardrails: /usage/summary & /usage/quota RBAC', async () => {
+    const sumRes = await jsonReq(baseUrl, '/api/v1/usage/summary', {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(sumRes.status, 200);
+    assert.ok(Array.isArray(sumRes.body.data.pricingTable));
+    assert.ok(sumRes.body.data.pricingTable.length > 0);
+    assert.equal(sumRes.body.data.summary.quotaStatus, 'OK');
+
+    // Creator lacks integration:manage -> 403
+    const forbiddenQuota = await jsonReq(baseUrl, '/api/v1/usage/quota', {
+      method: 'PUT',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({ dailyTokenLimit: 1000, monthlyBudgetUsd: 5, warnThresholdPct: 80 }),
+    });
+    assert.equal(forbiddenQuota.status, 403);
+
+    // Owner updates quota -> 200
+    const okQuota = await jsonReq(baseUrl, '/api/v1/usage/quota', {
+      method: 'PUT',
+      headers: authHeaders(ownerToken),
+      body: JSON.stringify({ dailyTokenLimit: 50000, monthlyBudgetUsd: 10, warnThresholdPct: 80 }),
+    });
+    assert.equal(okQuota.status, 200);
+    assert.equal(okQuota.body.data.quota.dailyTokenLimit, 50000);
+    assert.equal(okQuota.body.data.quota.monthlyBudgetUsd, 10);
+
+    // Reset quota back to unlimited
+    const resetQuota = await jsonReq(baseUrl, '/api/v1/usage/quota', {
+      method: 'PUT',
+      headers: authHeaders(ownerToken),
+      body: JSON.stringify({ dailyTokenLimit: null, monthlyBudgetUsd: null, warnThresholdPct: 80 }),
+    });
+    assert.equal(resetQuota.status, 200);
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();

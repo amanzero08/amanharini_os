@@ -14,6 +14,7 @@ import {
   type ProposedJobPlan,
   type ReviewDecision,
 } from '../../src/shared/contracts.ts';
+import { estimateTokenCostUsd } from '../lib/tokenQuota.ts';
 
 export interface HermesExecutionRequest {
   jobId: string;
@@ -410,7 +411,11 @@ export class HermesAdapter {
               promptTokens: Number(payload.usage.prompt_tokens ?? 0),
               completionTokens: Number(payload.usage.completion_tokens ?? 0),
               totalTokens: Number(payload.usage.total_tokens ?? 0),
-              estimatedCostUsd: 'UNKNOWN' as const,
+              estimatedCostUsd: estimateTokenCostUsd(
+                payload.model ?? cfg.model,
+                Number(payload.usage.prompt_tokens ?? 0),
+                Number(payload.usage.completion_tokens ?? 0)
+              ),
             }
           : undefined;
         const rawText = payload.choices?.[0]?.message?.content ?? '';

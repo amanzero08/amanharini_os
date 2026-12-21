@@ -20,6 +20,7 @@ import { hermesAdapter, type HermesExecutionResult } from './adapters/hermes.ts'
 import { n8nAdapter } from './adapters/n8n.ts';
 import { store } from './adapters/store.ts';
 import { emitWorkforceEvent } from './lib/events.ts';
+import { computeTokenUsageSummary, getDefaultTokenQuota } from './lib/tokenQuota.ts';
 import { sha256 } from './seed.ts';
 
 const PILOT_BLUEPRINTS: Array<{
@@ -273,6 +274,12 @@ export async function createAndDispatchJob(params: {
   }
 
   const snapshot = store.read();
+  const activeQuota = snapshot.tokenQuota ?? getDefaultTokenQuota();
+  const usageSummary = computeTokenUsageSummary(snapshot.jobEvents, snapshot.jobs, activeQuota);
+  if (usageSummary.quotaStatus === 'EXCEEDED') {
+    throw new Error(`QUOTA_EXCEEDED: ${usageSummary.quotaMessage ?? 'Batas kuota token Hermes telah tercapai.'}`);
+  }
+
   const agent = snapshot.agents.find((a) => a.agentCode === params.assignedAgentCode);
   if (!agent) {
     throw new Error(`Agent ${params.assignedAgentCode} tidak ditemukan.`);

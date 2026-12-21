@@ -1022,6 +1022,14 @@ export const n8nCallbackSchema = z.object({
   agent_config_version: z.number().int().positive().optional(),
   model: z.string().min(1).max(120).optional(),
   output: z.record(z.string(), z.unknown()).optional(),
+  usage: z
+    .object({
+      promptTokens: z.number().int().nonnegative(),
+      completionTokens: z.number().int().nonnegative(),
+      totalTokens: z.number().int().nonnegative(),
+      estimatedCostUsd: z.union([z.number().nonnegative(), z.literal('UNKNOWN')]).optional(),
+    })
+    .optional(),
   error_code: z.string().min(1).max(120).optional(),
   error_message: z.string().max(2000).optional(),
 });
