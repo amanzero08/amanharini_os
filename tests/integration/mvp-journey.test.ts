@@ -944,6 +944,42 @@ try {
     assert.ok(String(denied.body.error.message).includes('CAPABILITY_DENIED'));
   });
 
+  await runCase('Storage: Content asset upload attaches metadata & enforces content:write RBAC', async () => {
+    const sampleB64 = Buffer.from('Catatan produksi aset amanharini').toString('base64');
+    const adminDenied = await jsonReq(baseUrl, `/api/v1/contents/${contentId}/assets`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        fileName: 'notes.txt',
+        mimeType: 'text/plain',
+        contentBase64: sampleB64,
+      }),
+    });
+    assert.equal(adminDenied.status, 403);
+
+    const uploadRes = await jsonReq(baseUrl, `/api/v1/contents/${contentId}/assets`, {
+      method: 'POST',
+      headers: authHeaders(creatorToken),
+      body: JSON.stringify({
+        fileName: 'brief-visual.txt',
+        mimeType: 'text/plain',
+        contentBase64: sampleB64,
+      }),
+    });
+    assert.equal(uploadRes.status, 201);
+    assert.equal(uploadRes.body.data.asset.fileName, 'brief-visual.txt');
+    assert.equal(uploadRes.body.data.asset.storageMode, 'SIMULATED_DEV');
+
+    const detailRes = await jsonReq(baseUrl, `/api/v1/contents/${contentId}`, {
+      headers: authHeaders(creatorToken),
+    });
+    assert.equal(detailRes.status, 200);
+    assert.ok(
+      (detailRes.body.data.assets as JsonRecord[]).some((a) => a.fileName === 'brief-visual.txt'),
+      'Uploaded asset must appear in content detail'
+    );
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();

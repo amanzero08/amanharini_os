@@ -8,6 +8,7 @@ import {
   type Approval,
   type AuditLog,
   type ConstitutionalReview,
+  type ContentAsset,
   type ContentFormat,
   type ContentItem,
   type ContentPillar,
@@ -17,7 +18,7 @@ import {
   type Job,
   type PublicUser,
 } from '../shared/contracts.ts';
-import { apiRequest, formatDateTimeId, formatShortTimeId, getToneTextClass } from '../lib/api.ts';
+import { apiRequest, formatDateTimeId, formatShortTimeId, getAuthToken, getToneTextClass } from '../lib/api.ts';
 
 interface ContentListItem extends ContentItem {
   latestReview: ConstitutionalReview | null;
@@ -29,6 +30,7 @@ interface ContentDetailPayload {
   reviews: ConstitutionalReview[];
   approvals: Approval[];
   jobs: Job[];
+  assets?: ContentAsset[];
   activity: AuditLog[];
 }
 
@@ -38,7 +40,7 @@ interface CreativeWorkspaceProps {
   onDataChanged: () => void;
 }
 
-type DetailTab = 'overview' | 'research' | 'editor' | 'review' | 'versions' | 'activity';
+type DetailTab = 'overview' | 'research' | 'editor' | 'review' | 'versions' | 'assets' | 'activity';
 
 const SERIES_OPTIONS: EditorialSeries[] = [
   'Little Goodness',
@@ -305,6 +307,66 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
     }
   }
 
+  async function handleAssetUpload(file: File | null) {
+    if (!selectedDetail || !file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Ukuran file melebihi batas maksimum 5 MB.');
+      return;
+    }
+    setWorkingAction('upload-asset');
+    setError(null);
+    setNotice(null);
+    try {
+      const contentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file lokal.'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiRequest<{ asset: ContentAsset }>(`/contents/${selectedDetail.content.id}/assets`, {
+        method: 'POST',
+        body: JSON.stringify({
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          contentBase64,
+          versionNumber: selectedDetail.content.currentVersionNumber,
+        }),
+      });
+      setNotice(`Aset "${res.asset.fileName}" berhasil diunggah (${res.asset.storageMode}).`);
+      await openDetail(selectedDetail.content.id, 'assets');
+      onDataChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengunggah aset.');
+    } finally {
+      setWorkingAction(null);
+    }
+  }
+
+  async function handleAssetDownload(asset: ContentAsset) {
+    setError(null);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`/api/v1/assets/${asset.id}/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.error?.message ?? `Gagal mengunduh aset (${res.status}).`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = asset.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengunduh aset.');
+    }
+  }
+
   async function handleSubmitApproval(approvalType: 'EDITORIAL' | 'PUBLICATION') {
     if (!selectedDetail) return;
     setWorkingAction(`approval-${approvalType}`);
@@ -397,6 +459,7 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
               { id: 'editor', label: 'Editor Naskah' },
               { id: 'review', label: `Tinjauan Konstitusi (${selectedDetail.reviews.length})` },
               { id: 'versions', label: `Riwayat Versi (${selectedDetail.versions.length})` },
+              { id: 'assets', label: `Aset Media (${(selectedDetail.assets ?? []).length})` },
               { id: 'activity', label: 'Aktivitas' },
             ] as Array<{ id: DetailTab; label: string }>
           ).map((t) => (
@@ -859,6 +922,74 @@ export function CreativeWorkspace({ user, initialContentId, onDataChanged }: Cre
                     ));
                   })()}
                 </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {detailTab === 'assets' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-[#2D332E]">Aset Media & Lampiran (S3 Object Storage)</h2>
+                <p className="text-xs text-[#5A635C]">
+                  Unggah gambar, audio voice-over, video pendek, PDF, atau teks pendukung (maks. 5 MB).
+                </p>
+              </div>
+              {canWrite && (
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer">
+                  <span>{workingAction === 'upload-asset' ? 'Mengunggah...' : '+ Unggah Aset ke S3'}</span>
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.mp3,.wav,.mp4,.pdf,.txt,image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,video/mp4,application/pdf,text/plain"
+                    disabled={workingAction !== null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      void handleAssetUpload(file);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
+            {(selectedDetail.assets ?? []).length === 0 ? (
+              <div className="border border-dashed border-[#D4DACF] rounded-xl p-8 text-center text-xs text-[#5A635C]">
+                Belum ada aset media terlampir pada konten ini.
+              </div>
+            ) : (
+              <div className="border border-[#E3E8DF] rounded-xl divide-y divide-[#E3E8DF] bg-[#FAF9F5]">
+                {(selectedDetail.assets ?? []).map((asset) => (
+                  <div key={asset.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium text-[#2D332E] truncate">{asset.fileName}</span>
+                        <span className="px-2 py-0.5 rounded bg-[#EAE7DD] font-mono text-[10px] text-[#244536]">
+                          {asset.assetType} · v{asset.contentVersion}
+                        </span>
+                        <span className="px-2 py-0.5 rounded border border-[#D4DACF] font-mono text-[10px] text-[#5A635C]">
+                          {asset.storageMode}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#5A635C] font-mono">
+                        {(asset.sizeBytes / 1024).toFixed(1)} KB · {asset.mimeType} · SHA256 {asset.sha256Hash.slice(0, 12)}
+                      </div>
+                      <div className="text-[11px] text-[#5A635C]">
+                        Diunggah oleh {asset.createdByLabel} · {formatDateTimeId(asset.createdAt)}
+                      </div>
+                    </div>
+                    {asset.storageMode === 'LIVE' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleAssetDownload(asset)}
+                        className="px-3 py-1.5 rounded-lg border border-[#244536] text-[#244536] hover:bg-[#EAE7DD] text-xs font-medium cursor-pointer shrink-0"
+                      >
+                        Unduh Aset
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

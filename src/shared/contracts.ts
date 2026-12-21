@@ -302,6 +302,22 @@ export interface WorkflowRun {
   completedAt: string | null;
 }
 
+export interface ContentAsset {
+  id: string;
+  contentId: string;
+  contentVersion: number;
+  fileName: string;
+  assetType: 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT';
+  storageKey: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256Hash: string;
+  storageMode: 'LIVE' | 'SIMULATED_DEV';
+  createdBy: string;
+  createdByLabel: string;
+  createdAt: string;
+}
+
 export interface ContentVersion {
   id: string;
   contentId: string;
@@ -682,6 +698,23 @@ export const bootstrapSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().email('Format email tidak valid.'),
   password: z.string().min(1, 'Kata sandi wajib diisi.'),
+});
+
+export const uploadAssetSchema = z.object({
+  fileName: z.string().trim().min(1).max(160),
+  mimeType: z.enum([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'audio/mpeg',
+    'audio/wav',
+    'video/mp4',
+    'application/pdf',
+    'text/plain',
+  ]),
+  assetType: z.enum(['IMAGE', 'AUDIO', 'VIDEO', 'DOCUMENT']).optional(),
+  contentBase64: z.string().min(1).max(7_500_000),
+  versionNumber: z.number().int().positive().optional(),
 });
 
 export const createContentSchema = z.object({

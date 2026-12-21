@@ -414,6 +414,26 @@ export async function syncStateInTransaction(pool: pg.Pool, state: StoreState): 
       );
     }
 
+    for (const asset of state.assets ?? []) {
+      await client.query(
+        `INSERT INTO assets (id, content_id, content_version, asset_type, storage_key, mime_type, size_bytes, sha256_hash, created_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          asset.id,
+          asset.contentId,
+          asset.contentVersion,
+          asset.assetType,
+          asset.storageKey,
+          asset.mimeType,
+          asset.sizeBytes,
+          asset.sha256Hash,
+          toUuidOrFallback(asset.createdBy),
+          asset.createdAt,
+        ]
+      );
+    }
+
     // Immutable append-only audit logs in PostgreSQL (not truncated at 500)
     for (const al of state.auditLogs) {
       await client.query(

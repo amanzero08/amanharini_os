@@ -11,6 +11,7 @@ import type {
   AuditLog,
   Campaign,
   ConstitutionalReview,
+  ContentAsset,
   ContentItem,
   ContentVersion,
   Conversation,
@@ -73,6 +74,7 @@ export interface StoreState {
   workflowRuns: WorkflowRun[];
   contents: ContentItem[];
   contentVersions: ContentVersion[];
+  assets: ContentAsset[];
   constitutionalReviews: ConstitutionalReview[];
   approvals: Approval[];
   knowledgeDocuments: KnowledgeDocument[];
@@ -161,6 +163,7 @@ function createInitialState(): StoreState {
     workflowRuns: [],
     contents: [],
     contentVersions: [],
+    assets: [],
     constitutionalReviews: [],
     approvals: [],
     knowledgeDocuments: documents,
@@ -256,6 +259,7 @@ class WorkforceStoreAdapter {
         const loaded = res.rows[0].state;
         if (!Array.isArray(loaded.processedCallbacks)) loaded.processedCallbacks = [];
         if (!Array.isArray(loaded.notifications)) loaded.notifications = [];
+        if (!Array.isArray(loaded.assets)) loaded.assets = [];
         loaded.mode = 'LIVE';
         this.state = loaded;
         await this.writeToPostgres(loaded);
@@ -383,6 +387,7 @@ class WorkforceStoreAdapter {
         if (parsed && parsed.schemaVersion === '1.0' && Array.isArray(parsed.agents)) {
           if (!Array.isArray(parsed.processedCallbacks)) parsed.processedCallbacks = [];
           if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
+          if (!Array.isArray(parsed.assets)) parsed.assets = [];
           return parsed;
         }
       }

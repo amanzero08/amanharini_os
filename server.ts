@@ -21,8 +21,10 @@ import {
   loginSchema,
   n8nCallbackSchema,
   proposeAgentConfigSchema,
+  uploadAssetSchema,
   validateAgentOutputForJobType,
   type ApprovalType,
+  type ContentAsset,
   type ContentStatus,
   type Permission,
   type PublicUser,
@@ -136,7 +138,7 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
   app.disable('x-powered-by');
   app.use(
     express.json({
-      limit: '1mb',
+      limit: '8mb',
       verify: (req, _res, buf) => {
         (req as AuthedRequest).rawBody = buf.toString('utf8');
       },
@@ -1163,8 +1165,131 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const approvals = s.approvals.filter((a) => a.targetType === 'CONTENT' && a.targetId === content.id);
     const jobs = s.jobs.filter((j) => j.relatedContentId === content.id);
+    const assets = (s.assets ?? []).filter((a) => a.contentId === content.id);
     const activity = s.auditLogs.filter((l) => l.entityId === content.id || l.entityCode === content.contentCode);
-    res.json({ data: { content, versions, reviews, approvals, jobs, activity }, meta: meta(aReq) });
+    res.json({ data: { content, versions, reviews, approvals, jobs, assets, activity }, meta: meta(aReq) });
+  });
+
+  api.post('/contents/:id/assets', requirePerm('content:write') as express.RequestHandler, async (req, res) => {
+    const aReq = req as AuthedRequest;
+    const parsed = uploadAssetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(aReq, res, 400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Payload aset tidak valid.');
+    }
+
+    const s = store.read();
+    const content = s.contents.find((c) => c.id === req.params.id || c.contentCode === req.params.id);
+    if (!content) return sendError(aReq, res, 404, 'CONTENT_NOT_FOUND', 'Konten tidak ditemukan.');
+
+    const cleanBase64 = parsed.data.contentBase64.replace(/^data:[^;]+;base64,/, '').trim();
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
+      return sendError(aReq, res, 400, 'INVALID_FILE_SIZE', 'Ukuran file aset harus antara 1 byte hingga 5 MB.');
+    }
+
+    const inferredType: ContentAsset['assetType'] =
+      parsed.data.assetType ??
+      (parsed.data.mimeType.startsWith('image/')
+        ? 'IMAGE'
+        : parsed.data.mimeType.startsWith('audio/')
+          ? 'AUDIO'
+          : parsed.data.mimeType.startsWith('video/')
+            ? 'VIDEO'
+            : 'DOCUMENT');
+
+    const safeFileName = path.basename(parsed.data.fileName).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const targetVersion = parsed.data.versionNumber ?? content.currentVersionNumber;
+    const assetId = crypto.randomUUID();
+    const storageKey = `contents/${content.contentCode}/v${targetVersion}/${assetId}-${safeFileName}`;
+    const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
+    const isLive = storageAdapter.isLiveConfigured();
+
+    if (isLive) {
+      try {
+        await storageAdapter.uploadObject({
+          key: storageKey,
+          body: buffer,
+          contentType: parsed.data.mimeType,
+        });
+      } catch (err) {
+        return sendError(
+          aReq,
+          res,
+          502,
+          'S3_UPLOAD_FAILED',
+          err instanceof Error ? err.message : 'Gagal mengunggah aset ke Object Storage S3.'
+        );
+      }
+    }
+
+    const now = new Date().toISOString();
+    const record: ContentAsset = {
+      id: assetId,
+      contentId: content.id,
+      contentVersion: targetVersion,
+      fileName: safeFileName,
+      assetType: inferredType,
+      storageKey,
+      mimeType: parsed.data.mimeType,
+      sizeBytes: buffer.length,
+      sha256Hash,
+      storageMode: isLive ? 'LIVE' : 'SIMULATED_DEV',
+      createdBy: aReq.user!.id,
+      createdByLabel: aReq.user!.displayName,
+      createdAt: now,
+    };
+
+    store.mutate((draft) => {
+      draft.assets.unshift(record);
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user!.id,
+        actorLabel: aReq.user!.displayName,
+        action: 'ASSET_UPLOADED',
+        entityType: 'CONTENT',
+        entityId: content.id,
+        entityCode: content.contentCode,
+        eventPayload: {
+          assetId: record.id,
+          fileName: record.fileName,
+          mimeType: record.mimeType,
+          sizeBytes: record.sizeBytes,
+          storageMode: record.storageMode,
+        },
+        correlationId: reqId(aReq),
+      });
+    });
+
+    res.status(201).json({ data: { asset: record }, meta: meta(aReq) });
+  });
+
+  api.get('/assets/:assetId/download', requirePerm('content:read') as express.RequestHandler, async (req, res) => {
+    const aReq = req as AuthedRequest;
+    const asset = (store.read().assets ?? []).find((a) => a.id === req.params.assetId);
+    if (!asset) return sendError(aReq, res, 404, 'ASSET_NOT_FOUND', 'Aset tidak ditemukan.');
+    if (asset.storageMode !== 'LIVE' || !storageAdapter.isLiveConfigured()) {
+      return sendError(
+        aReq,
+        res,
+        409,
+        'ASSET_SIMULATED_DEV',
+        'Aset ini disimpan dalam mode SIMULATED_DEV tanpa binary S3 eksternal.'
+      );
+    }
+    try {
+      const bytes = await storageAdapter.getObjectBytes(asset.storageKey);
+      res.setHeader('Content-Type', asset.mimeType);
+      res.setHeader('Content-Disposition', `inline; filename="${asset.fileName}"`);
+      res.send(Buffer.from(bytes));
+    } catch (err) {
+      return sendError(
+        aReq,
+        res,
+        502,
+        'S3_DOWNLOAD_FAILED',
+        err instanceof Error ? err.message : 'Gagal mengunduh aset dari Object Storage S3.'
+      );
+    }
   });
 
   api.post('/contents/:id/versions', requirePerm('content:write') as express.RequestHandler, (req, res) => {

@@ -27,6 +27,10 @@ export class StorageAdapter {
     return { endpoint, bucket, accessKey, secretKey, region, missingEnvVars, configured };
   }
 
+  public isLiveConfigured(): boolean {
+    return this.getConfig().configured;
+  }
+
   private createClient() {
     const cfg = this.getConfig();
     if (!cfg.configured) return null;
