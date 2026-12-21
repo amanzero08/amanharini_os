@@ -314,6 +314,10 @@ export class HermesAdapter {
         'Skema JSON wajib: {"visual_concept":"string","shot_list":["string"],"asset_checklist":["string"],"audio_notes":"string","accessibility_notes":"string"}',
       WEEKLY_LEARNING:
         'Skema JSON wajib: {"period_summary":"string","top_patterns":["string"],"constitutional_watchouts":["string"],"recommendations":["string"]}',
+      CAMPAIGN_STRATEGY:
+        'Skema JSON wajib: {"positioning":"string","audience_segments":["string"],"key_messages":["string"],"channel_plan":["string"],"evaluation_criteria":["string"]}',
+      CAMPAIGN_COPY:
+        'Skema JSON wajib: {"angles":["string"],"copy_variants":[{"channel":"string","hook":"string","body":"string","cta":"string"}]}',
     };
 
     const systemPrompt = [
@@ -636,6 +640,44 @@ export class HermesAdapter {
         ],
         recommendations: [
           'Pertahankan kesederhanaan kalimat penutup dan lanjutkan penggunaan rubrik 1–5 untuk kalibrasi kualitas editorial.',
+        ],
+      };
+    } else if (req.taskType === 'CAMPAIGN_STRATEGY') {
+      const name = String(req.input.name ?? topic);
+      output = {
+        positioning: `Campaign "${name}" memosisikan amanharini sebagai Personal Goodness & Reflection Companion yang tenang, tanpa tekanan konversi.`,
+        audience_segments: [
+          String(req.input.audience ?? 'Individu yang mencari ruang refleksi hening di tengah rutinitas harian.'),
+          'Pembaca yang menghargai cerita kebaikan kecil yang membumi.',
+        ],
+        key_messages: [
+          String(req.input.coreMessage ?? 'A little good, every day.'),
+          String(req.input.communicationObjective ?? 'Mengajak audiens memperhatikan momen kebaikan sederhana tanpa merasa digurui.'),
+        ],
+        channel_plan: ['Short Video / Reels (narasi hening)', 'Carousel Editorial (refleksi singkat)', 'Caption Jurnal'],
+        evaluation_criteria: ['Keselarasan dengan Product Constitution v1.0', 'Kualitas kejelasan dan kehangatan pesan (Rubrik 1–5)'],
+      };
+    } else if (req.taskType === 'CAMPAIGN_COPY') {
+      const name = String(req.input.name ?? topic);
+      const ctaText = String(req.input.cta ?? 'Jika ada hal kecil yang ingin kamu ingat hari ini, simpanlah dengan tenang.');
+      output = {
+        angles: [
+          `Sudut keseharian tenang untuk "${name}"`,
+          'Mengingat momen kecil tanpa tuntutan harus selalu positif',
+        ],
+        copy_variants: [
+          {
+            channel: 'Short Video / Reels',
+            hook: 'Tidak semua momen bermakna datang dengan suara keras.',
+            body: `Kadang ia hadir lewat satu gestur kecil yang hampir terlewat hari ini. ${String(req.input.coreMessage ?? 'A little good, every day.')}`,
+            cta: ctaText,
+          },
+          {
+            channel: 'Carousel / Caption',
+            hook: 'Apa satu hal kecil yang membuat harimu sedikit lebih lapang?',
+            body: String(req.input.purpose ?? 'Ruang tenang untuk memperhatikan dan mengingat kebaikan sederhana.'),
+            cta: ctaText,
+          },
         ],
       };
     } else if (req.taskType === 'WORKFLOW_SUMMARY' || req.taskType === 'STATUS_CHECK') {

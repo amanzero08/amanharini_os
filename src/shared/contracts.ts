@@ -45,6 +45,8 @@ export type JobType =
   | 'CONSTITUTIONAL_REVIEW'
   | 'PRODUCTION_BRIEF'
   | 'WEEKLY_LEARNING'
+  | 'CAMPAIGN_STRATEGY'
+  | 'CAMPAIGN_COPY'
   | 'WORKFLOW_SUMMARY'
   | 'STATUS_CHECK';
 
@@ -461,7 +463,9 @@ export type CapabilityCode =
   | 'REVISE_DRAFT'
   | 'CONSTITUTIONAL_REVIEW'
   | 'PRODUCTION_BRIEF'
-  | 'WEEKLY_LEARNING';
+  | 'WEEKLY_LEARNING'
+  | 'CAMPAIGN_STRATEGY'
+  | 'CAMPAIGN_COPY';
 
 export interface CapabilityDefinition {
   code: CapabilityCode;
@@ -526,6 +530,20 @@ export const CAPABILITY_REGISTRY: Record<CapabilityCode, CapabilityDefinition> =
     jobTypes: ['WEEKLY_LEARNING'],
     allowedAgents: ['AH-07'],
     allowedTools: ['learning_summarizer'],
+    riskTier: 'LOW',
+  },
+  CAMPAIGN_STRATEGY: {
+    code: 'CAMPAIGN_STRATEGY',
+    jobTypes: ['CAMPAIGN_STRATEGY'],
+    allowedAgents: ['AH-03'],
+    allowedTools: ['campaign_brief_builder'],
+    riskTier: 'MEDIUM',
+  },
+  CAMPAIGN_COPY: {
+    code: 'CAMPAIGN_COPY',
+    jobTypes: ['CAMPAIGN_COPY'],
+    allowedAgents: ['AH-04'],
+    allowedTools: ['concept_generator'],
     riskTier: 'LOW',
   },
 };
@@ -603,6 +621,19 @@ export interface Conversation {
   updatedAt: string;
 }
 
+export interface CampaignStrategyOutput {
+  positioning: string;
+  audience_segments: string[];
+  key_messages: string[];
+  channel_plan: string[];
+  evaluation_criteria: string[];
+}
+
+export interface CampaignCopyOutput {
+  angles: string[];
+  copy_variants: Array<{ channel: string; hook: string; body: string; cta: string }>;
+}
+
 export interface Campaign {
   id: string;
   campaignCode: string;
@@ -613,6 +644,8 @@ export interface Campaign {
   communicationObjective: string;
   cta: string;
   status: CampaignStatus;
+  strategyBrief?: CampaignStrategyOutput | null;
+  copyPackage?: CampaignCopyOutput | null;
   startDate: string | null;
   endDate: string | null;
   createdByLabel: string;
@@ -780,6 +813,8 @@ export const createJobSchema = z.object({
     'CONSTITUTIONAL_REVIEW',
     'PRODUCTION_BRIEF',
     'WEEKLY_LEARNING',
+    'CAMPAIGN_STRATEGY',
+    'CAMPAIGN_COPY',
     'WORKFLOW_SUMMARY',
     'STATUS_CHECK',
   ]),
@@ -876,6 +911,8 @@ export const hermesAgentInputSchema = z.object({
     'CONSTITUTIONAL_REVIEW',
     'PRODUCTION_BRIEF',
     'WEEKLY_LEARNING',
+    'CAMPAIGN_STRATEGY',
+    'CAMPAIGN_COPY',
     'WORKFLOW_SUMMARY',
     'STATUS_CHECK',
   ]),
@@ -943,6 +980,28 @@ export const weeklyLearningOutputSchema = z.object({
   recommendations: z.array(z.string()).min(1),
 });
 
+export const campaignStrategyOutputSchema = z.object({
+  positioning: z.string().min(1),
+  audience_segments: z.array(z.string()).min(1),
+  key_messages: z.array(z.string()).min(1),
+  channel_plan: z.array(z.string()).default([]),
+  evaluation_criteria: z.array(z.string()).default([]),
+});
+
+export const campaignCopyOutputSchema = z.object({
+  angles: z.array(z.string()).min(1),
+  copy_variants: z
+    .array(
+      z.object({
+        channel: z.string().min(1),
+        hook: z.string().min(1),
+        body: z.string().min(1),
+        cta: z.string().default(''),
+      })
+    )
+    .min(1),
+});
+
 export const summaryOutputSchema = z.object({
   summary: z.string().min(1),
   notes: z.array(z.string()).default([]),
@@ -982,7 +1041,11 @@ export function validateAgentOutputForJobType(
               ? productionBriefOutputSchema
               : jobType === 'WEEKLY_LEARNING'
                 ? weeklyLearningOutputSchema
-                : summaryOutputSchema;
+                : jobType === 'CAMPAIGN_STRATEGY'
+                  ? campaignStrategyOutputSchema
+                  : jobType === 'CAMPAIGN_COPY'
+                    ? campaignCopyOutputSchema
+                    : summaryOutputSchema;
 
   const parsed = schema.safeParse(output);
   if (!parsed.success) {

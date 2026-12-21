@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   type AuditLog,
   type Campaign,
+  type ContentItem,
   type IntegrationStatus,
   type Job,
   type LearningRecord,
@@ -14,6 +15,7 @@ import { apiRequest, formatDateTimeId, getToneTextClass } from '../lib/api.ts';
 
 export function CampaignStudio({ user }: { user: PublicUser }) {
   const [campaigns, setCampaigns] = useState<Array<Campaign & { contentCount: number }>>([]);
+  const [contents, setContents] = useState<ContentItem[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -22,17 +24,81 @@ export function CampaignStudio({ user }: { user: PublicUser }) {
   const [objective, setObjective] = useState('');
   const [cta, setCta] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [workingKey, setWorkingKey] = useState<string | null>(null);
+  const [linkSelection, setLinkSelection] = useState<Record<string, string>>({});
 
   const canManage = user.permissions.includes('campaign:manage');
+  const canDirect = user.permissions.includes('workforce:direct');
 
   async function load() {
-    const res = await apiRequest<{ campaigns: Array<Campaign & { contentCount: number }> }>('/campaigns');
-    setCampaigns(res.campaigns);
+    const [cmpRes, cntRes] = await Promise.all([
+      apiRequest<{ campaigns: Array<Campaign & { contentCount: number }> }>('/campaigns'),
+      apiRequest<{ contents: ContentItem[] }>('/contents'),
+    ]);
+    setCampaigns(cmpRes.campaigns);
+    setContents(cntRes.contents);
   }
 
   useEffect(() => {
     void load();
   }, []);
+
+  async function runCampaignAgent(
+    campaignId: string,
+    jobType: 'CAMPAIGN_STRATEGY' | 'CAMPAIGN_COPY',
+    agentCode: 'AH-03' | 'AH-04'
+  ) {
+    setWorkingKey(`${campaignId}:${jobType}`);
+    setNotice(null);
+    setError(null);
+    try {
+      const res = await apiRequest<{ job: Job }>('/jobs', {
+        method: 'POST',
+        body: JSON.stringify({
+          jobType,
+          assignedAgentCode: agentCode,
+          input: { campaignId },
+        }),
+      });
+      let latest = res.job;
+      if (latest.status === 'QUEUED' || latest.status === 'RUNNING') {
+        setNotice(`Menjalankan ${latest.jobCode} (${agentCode} · ${latest.executionMode})...`);
+        for (let i = 0; i < 25; i += 1) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const poll = await apiRequest<{ job: Job }>(`/jobs/${latest.id}`);
+          latest = poll.job;
+          if (latest.status !== 'QUEUED' && latest.status !== 'RUNNING') break;
+        }
+      }
+      if (latest.status === 'FAILED') {
+        setError(`Job ${latest.jobCode} (${agentCode}) gagal diproses.`);
+      } else {
+        setNotice(`Job ${latest.jobCode} (${agentCode} · ${latest.executionMode}) selesai diproses.`);
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menjalankan agent campaign.');
+    } finally {
+      setWorkingKey(null);
+    }
+  }
+
+  async function handleLinkContent(campaignId: string) {
+    const contentId = linkSelection[campaignId];
+    if (!contentId) return;
+    setError(null);
+    try {
+      await apiRequest(`/campaigns/${campaignId}/link-content`, {
+        method: 'POST',
+        body: JSON.stringify({ contentId }),
+      });
+      setNotice('Konten berhasil ditautkan ke campaign.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menautkan konten.');
+    }
+  }
 
   async function createStarterCampaign() {
     setNotice(null);
@@ -100,6 +166,9 @@ export function CampaignStudio({ user }: { user: PublicUser }) {
       {notice && (
         <div className="px-4 py-3 rounded-lg bg-[#FAF9F5] border border-[#A8BDA8] text-xs text-[#244536]">{notice}</div>
       )}
+      {error && (
+        <div className="px-4 py-3 rounded-lg bg-[#F8EAE8] border border-[#E6C5C1] text-xs text-[#993A32]">{error}</div>
+      )}
 
       {campaigns.length === 0 ? (
         <div className="border border-dashed border-[#D4DACF] rounded-xl p-12 text-center space-y-2">
@@ -122,6 +191,98 @@ export function CampaignStudio({ user }: { user: PublicUser }) {
               <div className="text-xs text-[#5A635C] pt-2 border-t border-[#E3E8DF]">
                 Ajakan: <span className="text-[#2D332E]">{c.cta}</span>
               </div>
+
+              {(canDirect || canManage) && (
+                <div className="pt-3 border-t border-[#E3E8DF] flex flex-wrap items-center gap-2">
+                  {canDirect && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={workingKey !== null}
+                        onClick={() => void runCampaignAgent(c.id, 'CAMPAIGN_STRATEGY', 'AH-03')}
+                        className="px-3 py-1.5 rounded-lg bg-[#244536] hover:bg-[#1B362A] text-[#FAF9F5] text-xs font-medium cursor-pointer disabled:opacity-60"
+                      >
+                        {workingKey === `${c.id}:CAMPAIGN_STRATEGY` ? 'Menyusun...' : 'Susun Strategi (AH-03 · WF-05)'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={workingKey !== null}
+                        onClick={() => void runCampaignAgent(c.id, 'CAMPAIGN_COPY', 'AH-04')}
+                        className="px-3 py-1.5 rounded-lg border border-[#244536] text-[#244536] hover:bg-[#EAE7DD] text-xs font-medium cursor-pointer disabled:opacity-60"
+                      >
+                        {workingKey === `${c.id}:CAMPAIGN_COPY` ? 'Menyusun...' : 'Buat Variasi Copy (AH-04 · WF-05)'}
+                      </button>
+                    </>
+                  )}
+                  {canManage && contents.length > 0 && (
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <select
+                        value={linkSelection[c.id] ?? ''}
+                        onChange={(e) => setLinkSelection((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                        className="rounded-lg border border-[#D4DACF] bg-white px-2.5 py-1.5 text-xs text-[#2D332E] max-w-[220px]"
+                      >
+                        <option value="">Pilih konten untuk ditautkan...</option>
+                        {contents
+                          .filter((it) => it.campaignId !== c.id)
+                          .map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {it.contentCode} · {it.title}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!linkSelection[c.id]}
+                        onClick={() => void handleLinkContent(c.id)}
+                        className="px-3 py-1.5 rounded-lg border border-[#D4DACF] hover:bg-[#EAE7DD] text-xs text-[#2D332E] cursor-pointer disabled:opacity-50"
+                      >
+                        Tautkan
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {c.strategyBrief && (
+                <div className="pt-3 border-t border-[#E3E8DF] space-y-2 text-xs">
+                  <div className="font-medium text-[#2D332E]">Strategi Campaign (AH-03)</div>
+                  <p className="text-[#5A635C]">{c.strategyBrief.positioning}</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <div className="font-medium text-[#2D332E]">Segmen Audiens</div>
+                      <ul className="list-disc pl-4 text-[#5A635C] mt-0.5 space-y-0.5">
+                        {c.strategyBrief.audience_segments.map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <div className="font-medium text-[#2D332E]">Pesan Kunci</div>
+                      <ul className="list-disc pl-4 text-[#5A635C] mt-0.5 space-y-0.5">
+                        {c.strategyBrief.key_messages.map((m, i) => (
+                          <li key={i}>{m}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {c.copyPackage && (
+                <div className="pt-3 border-t border-[#E3E8DF] space-y-2 text-xs">
+                  <div className="font-medium text-[#2D332E]">Variasi Copy & Sudut Cerita (AH-04)</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {c.copyPackage.copy_variants.map((v, i) => (
+                      <div key={i} className="border border-[#E3E8DF] rounded-lg p-3 bg-white space-y-1">
+                        <div className="font-mono text-[10px] text-[#244536]">{v.channel}</div>
+                        <div className="font-medium text-[#2D332E]">{v.hook}</div>
+                        <p className="text-[#5A635C]">{v.body}</p>
+                        {v.cta && <div className="text-[11px] italic text-[#244536]">{v.cta}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

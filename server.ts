@@ -2090,6 +2090,37 @@ export async function createApp(options: { skipFrontend?: boolean } = {}) {
     res.status(201).json({ data: { campaign: created }, meta: meta(aReq) });
   });
 
+  api.post('/campaigns/:id/link-content', requirePerm('campaign:manage') as express.RequestHandler, (req, res) => {
+    const aReq = req as AuthedRequest;
+    const contentId = typeof req.body?.contentId === 'string' ? req.body.contentId.trim() : '';
+    if (!contentId) {
+      return sendError(aReq, res, 400, 'VALIDATION_ERROR', 'contentId wajib diisi.');
+    }
+    const result = store.mutate((draft) => {
+      const cmp = draft.campaigns.find((c) => c.id === req.params.id || c.campaignCode === req.params.id);
+      if (!cmp) return 'CAMPAIGN_NOT_FOUND' as const;
+      const content = draft.contents.find((it) => it.id === contentId || it.contentCode === contentId);
+      if (!content) return 'CONTENT_NOT_FOUND' as const;
+      content.campaignId = cmp.id;
+      content.updatedAt = new Date().toISOString();
+      store.appendAudit({
+        actorType: 'HUMAN',
+        actorId: aReq.user!.id,
+        actorLabel: aReq.user!.displayName,
+        action: 'CAMPAIGN_CONTENT_LINKED',
+        entityType: 'CAMPAIGN',
+        entityId: cmp.id,
+        entityCode: cmp.campaignCode,
+        eventPayload: { contentCode: content.contentCode },
+        correlationId: reqId(aReq),
+      });
+      return { campaign: cmp, content };
+    });
+    if (result === 'CAMPAIGN_NOT_FOUND') return sendError(aReq, res, 404, 'CAMPAIGN_NOT_FOUND', 'Campaign tidak ditemukan.');
+    if (result === 'CONTENT_NOT_FOUND') return sendError(aReq, res, 404, 'CONTENT_NOT_FOUND', 'Konten tidak ditemukan.');
+    res.json({ data: result, meta: meta(aReq) });
+  });
+
   // Intelligence & Learning Center (derived strictly from real records)
   api.get('/intelligence', (req, res) => {
     const aReq = req as AuthedRequest;

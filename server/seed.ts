@@ -55,7 +55,7 @@ export const WORKFLOW_DEFINITIONS: WorkflowDefinition[] = [
     trigger: 'Campaign brief dibuat',
     primaryAgents: ['AH-03', 'AH-02', 'AH-04', 'AH-05', 'AH-01', 'AH-07'],
     output: 'Campaign Performance & Learning Report',
-    mvpEnabled: false,
+    mvpEnabled: true,
   },
   {
     code: 'WF-06',
@@ -163,10 +163,9 @@ export function buildSeedAgents(): { agents: Agent[]; configs: AgentConfigVersio
         'Menyelaraskan arahan kreatif lintas kanal.',
       ],
       restrictions: [
-        'Belum diaktifkan pada MVP v1.0; strategi campaign masih dipimpin langsung oleh manusia.',
         'Tidak boleh mengubah positioning brand tanpa keputusan manusia.',
       ],
-      mvpActive: false,
+      mvpActive: true,
       knowledge: ['KB-01', 'KB-02', 'KB-04', 'KB-05'],
       tools: ['campaign_brief_builder'],
       instructions:
@@ -182,10 +181,9 @@ export function buildSeedAgents(): { agents: Agent[]; configs: AgentConfigVersio
         'Menyusun creative brief terstruktur.',
       ],
       restrictions: [
-        'Belum diaktifkan secara terpisah pada MVP v1.0; kemampuan ideasi sementara digabung di AH-05.',
         'Tidak boleh memakai clickbait emosional atau rasa bersalah.',
       ],
-      mvpActive: false,
+      mvpActive: true,
       knowledge: ['KB-01', 'KB-02', 'KB-03', 'KB-04', 'KB-06'],
       tools: ['concept_generator'],
       instructions:

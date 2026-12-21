@@ -261,7 +261,10 @@ class WorkforceStoreAdapter {
         if (!Array.isArray(loaded.notifications)) loaded.notifications = [];
         if (!Array.isArray(loaded.assets)) loaded.assets = [];
         for (const ag of loaded.agents) {
-          if ((ag.agentCode === 'AH-06' || ag.agentCode === 'AH-07') && ag.status === 'INACTIVE') {
+          if (
+            (ag.agentCode === 'AH-03' || ag.agentCode === 'AH-04' || ag.agentCode === 'AH-06' || ag.agentCode === 'AH-07') &&
+            ag.status === 'INACTIVE'
+          ) {
             ag.status = 'ACTIVE';
             ag.mvpActive = true;
           }

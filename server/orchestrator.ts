@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import {
   validateAgentCapability,
   validateAgentOutputForJobType,
+  type CampaignCopyOutput,
+  type CampaignStrategyOutput,
   type ConstitutionalAlignment,
   type ConstitutionalIssue,
   type ContentFormat,
@@ -316,6 +318,22 @@ export async function createAndDispatchJob(params: {
     };
   }
 
+  if (params.jobType === 'CAMPAIGN_STRATEGY' || params.jobType === 'CAMPAIGN_COPY') {
+    const campaignId = typeof enrichedInput.campaignId === 'string' ? enrichedInput.campaignId : '';
+    const cmp = snapshot.campaigns.find((c) => c.id === campaignId || c.campaignCode === campaignId);
+    if (!cmp) {
+      throw new Error('CAMPAIGN_NOT_FOUND: Campaign terkait wajib dipilih untuk menjalankan WF-05.');
+    }
+    enrichedInput.campaignId = cmp.id;
+    enrichedInput.campaignCode = cmp.campaignCode;
+    enrichedInput.name = enrichedInput.name ?? cmp.name;
+    enrichedInput.purpose = enrichedInput.purpose ?? cmp.purpose;
+    enrichedInput.audience = enrichedInput.audience ?? cmp.audience;
+    enrichedInput.coreMessage = enrichedInput.coreMessage ?? cmp.coreMessage;
+    enrichedInput.communicationObjective = enrichedInput.communicationObjective ?? cmp.communicationObjective;
+    enrichedInput.cta = enrichedInput.cta ?? cmp.cta;
+  }
+
   if (relatedContent) {
     enrichedInput.title = enrichedInput.title ?? relatedContent.title;
     enrichedInput.topic = enrichedInput.topic ?? relatedContent.title;
@@ -336,7 +354,9 @@ export async function createAndDispatchJob(params: {
         ? 'WF-03'
         : params.jobType === 'WEEKLY_LEARNING'
           ? 'WF-06'
-          : 'WF-02';
+          : params.jobType === 'CAMPAIGN_STRATEGY' || params.jobType === 'CAMPAIGN_COPY'
+            ? 'WF-05'
+            : 'WF-02';
   const mode = n8nAdapter.isLiveConfigured() || hermesAdapter.isLiveConfigured() ? 'LIVE' : 'SIMULATED_DEV';
   const now = new Date().toISOString();
   const jobId = crypto.randomUUID();
@@ -681,6 +701,34 @@ export function handleJobCompletion(job: Job, result: HermesExecutionResult, ini
         eventPayload: { jobCode: j.jobCode },
         correlationId: j.correlationId,
       });
+    }
+
+    if (effectiveStatus === 'COMPLETED' && (j.jobType === 'CAMPAIGN_STRATEGY' || j.jobType === 'CAMPAIGN_COPY')) {
+      const cmpId = typeof j.inputPayload.campaignId === 'string' ? j.inputPayload.campaignId : '';
+      const cmp = draft.campaigns.find((c) => c.id === cmpId);
+      if (cmp) {
+        if (j.jobType === 'CAMPAIGN_STRATEGY') {
+          cmp.strategyBrief = result.output as unknown as CampaignStrategyOutput;
+          if (cmp.status === 'DRAFT') {
+            cmp.status = 'STRATEGY_REVIEW';
+          }
+        } else {
+          cmp.copyPackage = result.output as unknown as CampaignCopyOutput;
+        }
+        cmp.updatedAt = now;
+
+        store.appendAudit({
+          actorType: 'AGENT',
+          actorId: j.assignedAgentCode,
+          actorLabel: `${j.assignedAgentCode} (${result.mode})`,
+          action: j.jobType === 'CAMPAIGN_STRATEGY' ? 'CAMPAIGN_STRATEGY_GENERATED' : 'CAMPAIGN_COPY_GENERATED',
+          entityType: 'CAMPAIGN',
+          entityId: cmp.id,
+          entityCode: cmp.campaignCode,
+          eventPayload: { jobCode: j.jobCode },
+          correlationId: j.correlationId,
+        });
+      }
     }
 
     // Append structured result summary to linked conversation

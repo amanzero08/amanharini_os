@@ -1068,6 +1068,63 @@ try {
     );
   });
 
+  await runCase('Workflow WF-05: AH-03 strategy, AH-04 copy variants & content linking', async () => {
+    const cmpCreate = await jsonReq(baseUrl, '/api/v1/campaigns', {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        name: 'Campaign Refleksi Pagi',
+        purpose: 'Mengajak pembaca menyadari kebaikan kecil setiap hari.',
+        audience: 'Pembaca harian yang mencari ruang tenang.',
+        coreMessage: 'A little good, every day.',
+        communicationObjective: 'Membangun kepekaan atas momen sederhana.',
+        cta: 'Simpan satu hal baik hari ini.',
+      }),
+    });
+    assert.equal(cmpCreate.status, 201);
+    const cmpId = cmpCreate.body.data.campaign.id as string;
+
+    const stratJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        jobType: 'CAMPAIGN_STRATEGY',
+        assignedAgentCode: 'AH-03',
+        input: { campaignId: cmpId },
+      }),
+    });
+    assert.equal(stratJob.status, 202);
+    assert.equal(stratJob.body.data.job.status, 'COMPLETED');
+
+    const copyJob = await jsonReq(baseUrl, '/api/v1/jobs', {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({
+        jobType: 'CAMPAIGN_COPY',
+        assignedAgentCode: 'AH-04',
+        input: { campaignId: cmpId },
+      }),
+    });
+    assert.equal(copyJob.status, 202);
+    assert.equal(copyJob.body.data.job.status, 'COMPLETED');
+
+    const linkRes = await jsonReq(baseUrl, `/api/v1/campaigns/${cmpId}/link-content`, {
+      method: 'POST',
+      headers: authHeaders(editorialToken),
+      body: JSON.stringify({ contentId }),
+    });
+    assert.equal(linkRes.status, 200);
+
+    const listCmp = await jsonReq(baseUrl, '/api/v1/campaigns', {
+      headers: authHeaders(editorialToken),
+    });
+    const updated = (listCmp.body.data.campaigns as JsonRecord[]).find((c) => c.id === cmpId)!;
+    assert.equal(updated.status, 'STRATEGY_REVIEW');
+    assert.ok(updated.strategyBrief?.positioning);
+    assert.ok(updated.copyPackage?.copy_variants?.length > 0);
+    assert.equal(updated.contentCount, 1);
+  });
+
   console.log(`\nMVP VALIDATION SUMMARY: ${results.filter((r) => r.status === 'PASS').length}/${results.length} PASSED`);
 } finally {
   await appServer.close();
