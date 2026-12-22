@@ -100,14 +100,16 @@ Logo **amanharini** terdiri dari **Logomark (`amanharini-icon`)**—huruf `a` ge
 
 ---
 
-## 6. Signature Navigation Icons (`24×24`)
+## 6. Signature App Icons (`24×24`)
 
-Keempat tab utama aplikasi konsumen (Pasal 17) menggunakan ikon rancangan khusus (`viewBox="0 0 24 24"`, `stroke-width="1.65"`, `stroke-linecap="round"`, `stroke-linejoin="round"`) dengan **2 state**: *Default* (monoline tenang) dan *Active* (aksen titik cahaya *Quiet Gold* `#D4A84F` / `#E2BD6B`).
+Keempat tab utama aplikasi konsumen (Pasal 17) beserta dua ikon aksi inti (*Thoughtful Companion* & *Natural Voice Input*) menggunakan ikon rancangan khusus (`viewBox="0 0 24 24"`, `stroke-width="1.65"`, `stroke-linecap="round"`, `stroke-linejoin="round"`) dengan **2 state**: *Default* (monoline tenang) dan *Active* (aksen titik cahaya *Quiet Gold* `#D4A84F` / `#E2BD6B`).
 
 1. **Today**: Lengkungan horizon terbuka dengan titik fajar saat aktif (*A Space to Pause & Notice*).
 2. **Journal**: Halaman terbuka organik dengan pita penanda kontinuitas (*Living Archive & Continuity*).
 3. **Tree**: Miniatur *Goodness Tree* berakar melengkung dengan cahaya di pucuk kanopi (*Human + Tree + Light*).
 4. **Me**: Lengkungan *sanctuary* (menggemakan `a-ring` logo utama) yang menaungi siluet manusia (*Private by Default*).
+5. **Reflect (Companion)**: Dua kurva lembut yang saling mendengarkan tanpa gelembung chat, dengan titik cahaya *Quiet Gold* saat aktif (*Listen Before Responding & Reflect, Never Preach*).
+6. **Voice**: Kapsul suara ramping yang membulat lembut di atas lengkungan penyangga organik (*Natural First*).
 
 ---
 

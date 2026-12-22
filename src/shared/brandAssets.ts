@@ -22,7 +22,7 @@ export interface BrandAssetItem {
 }
 
 export interface SignatureNavIconSpec {
-  id: 'today' | 'journal' | 'tree' | 'me';
+  id: 'today' | 'journal' | 'tree' | 'me' | 'reflect' | 'voice';
   label: string;
   meaning: string;
   renderPaths: (active: boolean, gold: string) => string;
@@ -426,6 +426,26 @@ export const NAV_ICON_SPECS: SignatureNavIconSpec[] = [
       <circle cx="12" cy="10" r="2.5"/>
       <path d="M7.6 18.2C8.5 15.8 10 14.8 12 14.8C14 14.8 15.5 15.8 16.4 18.2"/>
       ${active ? `<circle cx="17.9" cy="6.6" r="1.85" fill="${gold}" stroke="none"/>` : ''}`,
+  },
+  {
+    id: 'reflect',
+    label: 'Reflect (Companion)',
+    meaning: 'Kurva saling mendengarkan & cahaya refleksi lembut',
+    renderPaths: (active, gold) => `
+      <path d="M6.2 14.8C5.4 11.4 7.6 8 11 7.4"/>
+      <path d="M17.8 9.2C18.6 12.6 16.4 16 13 16.6"/>
+      ${active ? `<circle cx="12" cy="12" r="2.0" fill="${gold}" stroke="none"/><circle cx="16.5" cy="5.8" r="1.15" fill="${gold}" stroke="none"/>` : `<circle cx="12" cy="12" r="1.45"/>`}`,
+  },
+  {
+    id: 'voice',
+    label: 'Voice',
+    meaning: 'Kapsul suara tenang & lengkungan penyangga organik',
+    renderPaths: (active, gold) => `
+      <rect x="9.5" y="4.2" width="5" height="9.2" rx="2.5"/>
+      <path d="M6.2 11.5A5.8 5.8 0 0 0 17.8 11.5"/>
+      <path d="M12 17.3V20.2"/>
+      <path d="M9.5 20.2H14.5"/>
+      ${active ? `<circle cx="12" cy="7.4" r="1.35" fill="${gold}" stroke="none"/>` : ''}`,
   },
 ];
 

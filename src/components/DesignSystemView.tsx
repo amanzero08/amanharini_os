@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { BookOpen, Check, Copy, Download, Lock, Mic, Moon, Search, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Check, Copy, Download, Lock, Moon, Search, ShieldCheck, Sun } from 'lucide-react';
 import {
   buildLogomarkSvg,
   buildNavIconSvg,
@@ -557,7 +557,15 @@ export function DesignSystemView({ onNavigate }: DesignSystemViewProps) {
                             className="p-2 rounded-full border transition-opacity hover:opacity-80 cursor-pointer"
                             style={{ borderColor: 'var(--p-border)', color: 'var(--p-text)' }}
                           >
-                            <Mic className="w-3.5 h-3.5" />
+                            <div
+                              className="w-4 h-4 [&>svg]:w-full [&>svg]:h-full"
+                              dangerouslySetInnerHTML={{
+                                __html: buildNavIconSvg(
+                                  NAV_ICON_SPECS.find((s) => s.id === 'voice')!,
+                                  { active: false, ink: isPhoneDark ? '#F4F0E8' : '#1E3A32' }
+                                ),
+                              }}
+                            />
                           </button>
                           <button
                             type="button"
@@ -928,7 +936,9 @@ export function DesignSystemView({ onNavigate }: DesignSystemViewProps) {
                 style={{ borderColor: 'var(--p-border)', backgroundColor: 'var(--p-canvas)' }}
                 aria-label="Navigasi prototipe Env A"
               >
-                {NAV_ICON_SPECS.map((spec) => {
+                {NAV_ICON_SPECS.filter((s): s is typeof s & { id: PhoneScreen } =>
+                  s.id === 'today' || s.id === 'journal' || s.id === 'tree' || s.id === 'me'
+                ).map((spec) => {
                   const isActive = phoneScreen === spec.id;
                   const ink = isActive ? 'var(--p-text)' : 'var(--p-muted)';
                   const svg = buildNavIconSvg(spec, {
@@ -1164,13 +1174,13 @@ export function DesignSystemView({ onNavigate }: DesignSystemViewProps) {
           <div className="space-y-4">
             <div>
               <h3 className="text-base font-semibold text-[#2D332E]">
-                2. Signature Navigation Icons (24×24 · Khas amanharini)
+                2. Signature App Icons (24×24 · Khas amanharini)
               </h3>
               <p className="text-xs text-[#5A635C]">
-                Ikon khusus Today, Journal, Tree, dan Me dengan state Default dan Active (Quiet Gold).
+                4 Ikon Navigasi Utama (Today, Journal, Tree, Me) + 2 Ikon Aksi Khas (Reflect / Companion &amp; Voice) dengan state Default dan Active (Quiet Gold).
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {NAV_ICON_SPECS.map((spec) => (
                 <div
                   key={spec.id}
@@ -1271,7 +1281,9 @@ export function DesignSystemView({ onNavigate }: DesignSystemViewProps) {
                     {sim.label}
                   </div>
                   <div className="flex items-center justify-around pt-1">
-                    {NAV_ICON_SPECS.map((spec) => {
+                    {NAV_ICON_SPECS.filter((s): s is typeof s & { id: PhoneScreen } =>
+                      s.id === 'today' || s.id === 'journal' || s.id === 'tree' || s.id === 'me'
+                    ).map((spec) => {
                       const active = simNav === spec.id;
                       const ink = sim.dark ? (active ? '#F4F0E8' : '#A7B8AF') : active ? '#1E3A32' : '#5B6B64';
                       return (

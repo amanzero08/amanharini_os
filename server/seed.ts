@@ -386,7 +386,7 @@ Standar Logo & Aset Visual (Env A & Env B/C):
 - Logomark (1:1): Huruf 'a' geometris + organic-sprout + sun-dot Quiet Gold (#D4A84F). Wajib dipakai untuk ukuran lebar < 120px, favicon, dan app icon.
 - Stacked Lockup (650x467 solid / 530x347 transparan) & Horizontal Lockup (700x138).
 - OG Image & Banner Publik (1200x630): Menggunakan tagline "A little good, every day." dan ethos "ROOTED IN LOVE · BUILT ON TRUST · GROWING THROUGH REFLECTION".
-- 4 Signature Navigation Icons (Today, Journal, Tree, Me): Monoline tenang 24x24 dengan aksen Quiet Gold (#D4A84F) saat aktif.
+- 6 Signature App Icons (Today, Journal, Tree, Me, Reflect/Companion, Voice): Monoline tenang 24x24 dengan aksen Quiet Gold (#D4A84F) saat aktif.
 
 Larangan Visual untuk Seluruh Produksi Konten (AH-05, AH-06, AH-04, AH-01):
 - Dilarang menampilkan skor kebaikan, peringkat, streak, atau visual pohon layu.
