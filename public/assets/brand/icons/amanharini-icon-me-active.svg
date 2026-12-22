@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1E3A32" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="amanharini icon Me">
+  <title>Me (Active)</title>
+  
+      <path d="M19.2 14.5A7.8 7.8 0 1 1 14.5 4.7"/>
+      <circle cx="12" cy="10" r="2.5"/>
+      <path d="M7.6 18.2C8.5 15.8 10 14.8 12 14.8C14 14.8 15.5 15.8 16.4 18.2"/>
+      <circle cx="17.9" cy="6.6" r="1.85" fill="#D4A84F" stroke="none"/>
+</svg>

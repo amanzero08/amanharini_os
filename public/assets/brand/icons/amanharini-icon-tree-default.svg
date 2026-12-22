@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1E3A32" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="amanharini icon Tree">
+  <title>Tree (Default)</title>
+  
+      <path d="M7.5 20.2C9.5 19.5 11.2 18.6 12 17C12.8 18.6 14.5 19.5 16.5 20.2"/>
+      <path d="M12 17.2V9.2"/>
+      <path d="M12 13.4C9.5 13 7.5 11.2 7 8.4C9.5 8.4 11.2 9.8 12 11.8"/>
+      <path d="M12 12C14.5 11.6 16.5 9.8 17 7C14.5 7 12.8 8.4 12 10.4"/>
+      <path d="M12 9.2V6.6"/>
+</svg>

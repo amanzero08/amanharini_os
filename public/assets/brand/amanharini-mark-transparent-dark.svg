@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="512" height="512" role="img" aria-label="amanharini mark transparent dark">
+  <title>amanharini mark transparent dark</title>
+  
+  <g transform="translate(20, 20)"><g id="amanharini-icon">
+    <circle id="a-ring" cx="100.0" cy="100.0" r="93.0" fill="none" stroke="#1E3A32" stroke-width="14.0"/>
+    <rect id="a-stem" x="186.0" y="6" width="14.0" height="188" fill="#1E3A32"/>
+    <path id="organic-sprout" fill="#1E3A32" d="M 132 182 C 113 185 103 168 103 144 C 103 121 118 99 139 87 C 140.4 86.2 139.6 85.0 137.8 85.7 C 122 92 109 102 100 116 C 102 96 100 79 90 66 C 82 56 71 52 57 52 C 62 58 65 65 66 73 C 68 85 78 93 92 94 C 93.6 94 94.4 92.9 94.1 91.2 C 92 80 86 70 78 62 C 77.2 61.2 78.2 60.4 79.5 61.2 C 89 68 95 79 96 93 C 97 104 95 113 91 124 C 85 139 83 152 80 163 C 76 177 67 185 50 182 C 74 195 108 195 132 182 Z"/>
+    <circle id="sun-dot" fill="#D4A84F" cx="129.02" cy="61.65" r="9.85"/>
+  </g></g>
+</svg>

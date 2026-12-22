@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 347" width="530" height="347" role="img" aria-label="amanharini stacked transparent light">
+  <title>amanharini stacked transparent light</title>
+  <g transform="translate(164.8, 25.0)"><g id="amanharini-icon">
+    <circle id="a-ring" cx="100.0" cy="100.0" r="93.0" fill="none" stroke="#F4F0E8" stroke-width="14.0"/>
+    <rect id="a-stem" x="186.0" y="6" width="14.0" height="188" fill="#F4F0E8"/>
+    <path id="organic-sprout" fill="#F4F0E8" d="M 132 182 C 113 185 103 168 103 144 C 103 121 118 99 139 87 C 140.4 86.2 139.6 85.0 137.8 85.7 C 122 92 109 102 100 116 C 102 96 100 79 90 66 C 82 56 71 52 57 52 C 62 58 65 65 66 73 C 68 85 78 93 92 94 C 93.6 94 94.4 92.9 94.1 91.2 C 92 80 86 70 78 62 C 77.2 61.2 78.2 60.4 79.5 61.2 C 89 68 95 79 96 93 C 97 104 95 113 91 124 C 85 139 83 152 80 163 C 76 177 67 185 50 182 C 74 195 108 195 132 182 Z"/>
+    <circle id="sun-dot" fill="#D4A84F" cx="129.02" cy="61.65" r="9.85"/>
+  </g></g>
+  <g id="wordmark">
+    <circle cx="45.0" cy="301.5" r="18.5" fill="none" stroke="#F4F0E8" stroke-width="5.0"/><line x1="63.5" y1="281.0" x2="63.5" y2="322.0" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <path d="M 88.5 281.0 L 88.5 322.0 M 88.5 297.2 A 13.7 13.7 0 0 1 115.9 297.2 L 115.9 322.0 M 115.9 297.2 A 13.7 13.7 0 0 1 143.3 297.2 L 143.3 322.0" fill="none" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <circle cx="183.5" cy="301.5" r="18.5" fill="none" stroke="#F4F0E8" stroke-width="5.0"/><line x1="202.0" y1="281.0" x2="202.0" y2="322.0" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <path d="M 227.5 281.0 L 227.5 322.0 M 227.5 298.5 A 15.0 15.0 0 0 1 257.5 298.5 L 257.5 322.0" fill="none" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <path d="M 281.5 264.5 L 281.5 322.0 M 281.5 298.5 A 15.0 15.0 0 0 1 311.5 298.5 L 311.5 322.0" fill="none" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <circle cx="351.5" cy="301.5" r="18.5" fill="none" stroke="#F4F0E8" stroke-width="5.0"/><line x1="370.0" y1="281.0" x2="370.0" y2="322.0" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <path d="M 393.0 281.0 L 393.0 322.0 M 393.0 298.5 A 15.0 15.0 0 0 1 412.5 283.8" fill="none" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <line x1="425.0" y1="281.0" x2="425.0" y2="322.0" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/><circle cx="425.0" cy="268.2" r="4.4" fill="#F4F0E8"/>
+    <path d="M 449.0 281.0 L 449.0 322.0 M 449.0 298.5 A 15.0 15.0 0 0 1 479.0 298.5 L 479.0 322.0" fill="none" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/>
+    <line x1="502.5" y1="281.0" x2="502.5" y2="322.0" stroke="#F4F0E8" stroke-width="5.0" stroke-linecap="butt"/><circle cx="502.5" cy="268.2" r="4.4" fill="#F4F0E8"/>
+  </g>
+</svg>
