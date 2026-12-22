@@ -232,6 +232,7 @@ class WorkforceStoreAdapter {
     const pool = this.ensurePool();
     if (!pool) {
       this.state = this.loadLocal();
+      this.ensureSeedKnowledgeDocuments(this.state);
       this.state.mode = 'SIMULATED_DEV';
       this.lastConnected = false;
       this.lastError = null;
@@ -271,12 +272,24 @@ class WorkforceStoreAdapter {
             ag.mvpActive = true;
           }
         }
+        const [existingDocRes, existingVerRes] = await Promise.all([
+          pool.query<{ id: string; document_code: string }>('SELECT id, document_code FROM knowledge_documents'),
+          pool.query<{ id: string; document_id: string; version_number: number }>(
+            'SELECT id, document_id, version_number FROM knowledge_versions'
+          ),
+        ]);
+        const existingDocIdByCode = new Map(existingDocRes.rows.map((r) => [r.document_code, r.id]));
+        const existingVerIdByKey = new Map(
+          existingVerRes.rows.map((r) => [`${r.document_id}:${r.version_number}`, r.id])
+        );
         loaded.mode = 'LIVE';
+        this.ensureSeedKnowledgeDocuments(loaded, existingDocIdByCode, existingVerIdByKey);
         this.state = loaded;
         await this.writeToPostgres(loaded);
       } else {
         // Seed initial state (or import existing local dev store if present)
         const initial = this.loadLocal();
+        this.ensureSeedKnowledgeDocuments(initial);
         initial.mode = 'LIVE';
         this.state = initial;
         await this.writeToPostgres(initial);
@@ -287,6 +300,36 @@ class WorkforceStoreAdapter {
       this.lastConnected = false;
       this.lastError = err instanceof Error ? err.message : 'Gagal terhubung ke PostgreSQL.';
       logger.error('POSTGRES_INIT_FAILED', { details: { message: this.lastError } });
+    }
+  }
+
+  private ensureSeedKnowledgeDocuments(
+    state: StoreState,
+    existingDocIdByCode?: Map<string, string>,
+    existingVerIdByKey?: Map<string, string>
+  ): void {
+    const { documents, versions } = buildSeedKnowledge();
+    for (const doc of documents) {
+      if (!state.knowledgeDocuments.some((existing) => existing.documentCode === doc.documentCode)) {
+        const mappedDocId = existingDocIdByCode?.get(doc.documentCode) ?? doc.id;
+        const docVersions = versions.filter((v) => v.documentId === doc.id);
+        let mappedCurrentVerId = doc.currentVersionId;
+        for (const ver of docVersions) {
+          const mappedVerId = existingVerIdByKey?.get(`${mappedDocId}:${ver.versionNumber}`) ?? ver.id;
+          if (ver.id === doc.currentVersionId) {
+            mappedCurrentVerId = mappedVerId;
+          }
+          const verToInsert = { ...ver, id: mappedVerId, documentId: mappedDocId };
+          if (!state.knowledgeVersions.some((existingVer) => existingVer.id === verToInsert.id)) {
+            state.knowledgeVersions.push(verToInsert);
+          }
+        }
+        state.knowledgeDocuments.push({
+          ...doc,
+          id: mappedDocId,
+          currentVersionId: mappedCurrentVerId,
+        });
+      }
     }
   }
 

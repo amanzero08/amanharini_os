@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   MessageSquareText,
+  Palette,
   Plug,
   ScrollText,
   Settings,
@@ -37,6 +38,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'workforce', label: 'AI Workforce Studio', icon: Bot },
       { id: 'knowledge', label: 'Knowledge & Constitution', icon: BookOpen },
+      { id: 'design-system', label: 'Design System', icon: Palette },
       { id: 'workflows', label: 'Workflow Monitor', icon: GitBranch },
     ],
   },

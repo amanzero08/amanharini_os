@@ -114,6 +114,7 @@ export type ViewId =
   | 'approvals'
   | 'workforce'
   | 'knowledge'
+  | 'design-system'
   | 'workflows'
   | 'campaigns'
   | 'intelligence'

@@ -1085,13 +1085,15 @@ Gaya visual:
 
 Modern Organic Minimalism.
 
-Palet warna utama:
+Palet warna utama (diperbarui melalui Adendum v1.0 di akhir dokumen ini mengikuti standar resmi AMANHARINI Design System v1.0 — Modern Organic Minimalism):
 
-- Forest Hope — "#2F5D50"
-- Growing Leaf — "#7FA75A"
-- Morning Light — "#E6B84A"
-- Soft Paper — "#F7F3EB"
-- Deep Reflection — "#22312B"
+- Night Pine — "#152822"
+- Deep Pine — "#1E3A32"
+- Moss Mist — "#5B7A69" / Calm Moss — "#7A9E8A"
+- Quiet Gold — "#D4A84F" / Warm Dawn — "#E2BD6B"
+- Parchment Cream — "#F4F0E8" / Soft Linen — "#ECE7DD"
+- Slate Bark — "#2C3330" / Sage Slate — "#5B6B64"
+*(Catatan historis v1.0 awal: Forest Hope "#2F5D50", Growing Leaf "#7FA75A", Morning Light "#E6B84A", Soft Paper "#F7F3EB", Deep Reflection "#22312B".)*
 
 Tipografi:
 
@@ -1362,6 +1364,12 @@ Before releasing any important feature, ask:
 - Does it support the core purpose of amanharini?
 
 If a feature fails these questions, reconsider it before implementation.
+
+---
+
+Adendum v1.0 — Pembaruan Palet Warna & Standar Aset Visual (Pasal 23.2)
+
+Selaras dengan penetapan dokumen resmi AMANHARINI Design System v1.0 (gaya visual Modern Organic Minimalism), spesifikasi visual pada Pasal 23.2 dibakukan menggunakan palet tenang dengan kontras tinggi untuk mode terang (Parchment Cream #F4F0E8, Soft Linen #ECE7DD, Deep Pine #1E3A32, Moss Mist #5B7A69, Quiet Gold #D4A84F, Slate Bark #2C3330) dan mode gelap (Night Pine #152822, Calm Moss #7A9E8A, Warm Dawn #E2BD6B, Mist Leaf #A7B8AF), serta standar varian logo (Logomark, Stacked, Horizontal, Wordmark, OG Image) dan 4 Signature Navigation Icons (Today, Journal, Tree, Me). Seluruh prinsip filosofis, tipografi (Plus Jakarta Sans, Inter, Cormorant Garamond), pemisahan data (Pasal 3.2 & 15.3), dan 12 Product Non-Negotiables tetap berlaku penuh tanpa perubahan.
 
 ---
 

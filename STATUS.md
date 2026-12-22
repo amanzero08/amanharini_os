@@ -135,6 +135,9 @@ Implementasi saat ini berupa **modular monolith TypeScript** menggunakan **Expre
 - Diimplementasikan **Token Cost & Quota Guardrails** ([tokenQuota.ts](./server/lib/tokenQuota.ts), `GET /api/v1/usage/summary`, `PUT /api/v1/usage/quota`, guardrail `429 QUOTA_EXCEEDED`, dan panel UI di *Integrations*); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (24/24).
 
 - Diimplementasikan **Jadwal Otomatis `WF-01` & `AH-07`** (`POST /api/v1/internal/schedules/trigger`, [wf-sched-content-discovery.json](./workflows/n8n/wf-sched-content-discovery.json), [wf-06-weekly-learning.json](./workflows/n8n/wf-06-weekly-learning.json)); lulus `pnpm run lint`, `pnpm run build`, `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (25/25).
+- Ditambahkan dokumentasi resmi [AMANHARINI Design System v1.0.md](./referensi/AMANHARINI%20Design%20System%20v1.0.md) & Adendum Pasal 23.2 pada [AMANHARINI Product Philosophy & Experience Constitution v1.0.md](./referensi/AMANHARINI%20Product%20Philosophy%20%26%20Experience%20Constitution%20v1.0.md) (*Modern Organic Minimalism*).
+- Ditambahkan dokumen Knowledge Base **`KB-02-002`** (*Sistem Desain, Identitas Visual & Aset Brand amanharini v1.0*) di [seed.ts](./server/seed.ts) dengan sinkronisasi idempoten di [store.ts](./server/adapters/store.ts).
+- Diimplementasikan modul [brandAssets.ts](./src/shared/brandAssets.ts), halaman [DesignSystemView.tsx](./src/components/DesignSystemView.tsx) (Prototipe Interaktif Env A Sandbox, Design System & Brand Assets lengkap dengan unduh SVG/PNG, 4 *Signature Navigation Icons*, dan Token CSS/Tailwind), serta menu Sidebar **Design System** di [Sidebar.tsx](./src/components/Sidebar.tsx), [App.tsx](./src/App.tsx), dan [api.ts](./src/lib/api.ts); lulus `pnpm run lint`, `pnpm run build` (`1.37s`), `workforce-integrations.test.ts` (7/7), dan `mvp-journey.test.ts` (25/25).
 
 ---
 

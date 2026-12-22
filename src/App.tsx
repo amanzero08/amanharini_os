@@ -9,6 +9,7 @@ import { AskWorkforce } from './components/AskWorkforce.tsx';
 import { CreativeWorkspace } from './components/CreativeWorkspace.tsx';
 import { ApprovalCenter } from './components/ApprovalCenter.tsx';
 import { KnowledgeCenter, WorkflowMonitor, WorkforceStudio } from './components/ManagementViews.tsx';
+import { DesignSystemView } from './components/DesignSystemView.tsx';
 import {
   AuditLogsView,
   CampaignStudio,
@@ -25,6 +26,7 @@ const VIEW_LABELS: Record<ViewId, string> = {
   approvals: 'Approval Center',
   workforce: 'AI Workforce Studio',
   knowledge: 'Knowledge & Constitution Center',
+  'design-system': 'AMANHARINI Design System (Env A)',
   workflows: 'Workflow Monitor',
   campaigns: 'Campaign Studio',
   intelligence: 'Intelligence & Learning Center',
@@ -288,6 +290,7 @@ export default function App() {
           {activeView === 'knowledge' && (
             <KnowledgeCenter user={user} onDataChanged={() => void refreshBadge()} />
           )}
+          {activeView === 'design-system' && <DesignSystemView onNavigate={handleNavigate} />}
           {activeView === 'workflows' && (
             <WorkflowMonitor user={user} onDataChanged={() => void refreshBadge()} />
           )}

@@ -329,7 +329,10 @@ Tujuh Prinsip Konstitusional:
 7. Growth Without Pressure — Tidak ada pohon yang layu karena pengguna tidak aktif.
 
 12 Product Non-Negotiables:
-Tanpa goodness scores, tanpa moral rankings, tanpa forced positivity, tanpa guilt-based streaks, tanpa withering tree, tanpa auto public sharing, tanpa penjualan data jurnal, tanpa profil psikologis tersembunyi, tanpa pemaksaan interpretasi agama, tanpa AI preaching, tanpa manipulasi engagement, tanpa kompromi martabat manusia.`,
+Tanpa goodness scores, tanpa moral rankings, tanpa forced positivity, tanpa guilt-based streaks, tanpa withering tree, tanpa auto public sharing, tanpa penjualan data jurnal, tanpa profil psikologis tersembunyi, tanpa pemaksaan interpretasi agama, tanpa AI preaching, tanpa manipulasi engagement, tanpa kompromi martabat manusia.
+
+Adendum Visual Pasal 23.2 (Modern Organic Minimalism):
+Palet resmi menggunakan AMANHARINI Design System v1.0 (Light: Parchment Cream #F4F0E8, Deep Pine #1E3A32, Moss Mist #5B7A69, Quiet Gold #D4A84F, Slate Bark #2C3330; Dark: Night Pine #152822, Calm Moss #7A9E8A, Warm Dawn #E2BD6B, Mist Leaf #A7B8AF), dengan tipografi Plus Jakarta Sans, Inter, dan Cormorant Garamond.`,
     },
     {
       code: 'KB-02-001',
@@ -356,6 +359,39 @@ Yang Dihindari:
 - Klaim terapi atau diagnosis psikologis.
 - Bahasa promosi yang memanfaatkan rasa takut atau bersalah.
 - Janji bahwa setiap kesulitan pasti segera memiliki akhir positif.`,
+    },
+    {
+      code: 'KB-02-002',
+      collection: 'KB-02',
+      collectionName: 'Brand Identity',
+      title: 'Sistem Desain, Identitas Visual & Aset Brand amanharini v1.0',
+      access: 'INTERNAL',
+      rank: 2,
+      versionLabel: '1.0',
+      summary: 'Standar visual resmi AMANHARINI Design System v1.0 (Modern Organic Minimalism): palet warna, tipografi pemisahan data, logo, dan ikon navigasi untuk keselarasan Env A dan Env B/C.',
+      body: `Gaya Visual Resmi: Modern Organic Minimalism (Metafora: Human + Tree + Light).
+Tagline: A little good, every day.
+Ethos: Rooted in love. Built on trust. Growing through reflection.
+
+Palet Warna Resmi:
+- Mode Terang (Parchment Cream): Canvas #F4F0E8, Surface #ECE7DD, Elevated #FAF8F3, Text Primary #2C3330 (Slate Bark), Text Muted #5B6B64 (Sage Slate), Accent Primary #1E3A32 (Deep Pine), Accent Growth #5B7A69 (Moss Mist), Accent Light #D4A84F (Quiet Gold).
+- Mode Gelap (Night Pine): Canvas #152822, Surface #1E3A32, Elevated #1A312A, Text Primary #F4F0E8, Text Muted #A7B8AF (Mist Leaf), Accent Primary #D4A84F, Accent Growth #7A9E8A (Calm Moss), Accent Light #E2BD6B (Warm Dawn).
+
+Tipografi & Pemisahan Data (Pasal 3.2 & 15.3):
+1. Original User Entry -> Inter (polos, jujur, line-height 1.65).
+2. AI Reflection -> Cormorant Garamond Italic dengan garis vertikal kiri 2px Moss Mist (#5B7A69), bukan chat bubble.
+3. Personal Insights & UI -> Plus Jakarta Sans (tracking +0.02em–0.06em, label eksplisit).
+
+Standar Logo & Aset Visual (Env A & Env B/C):
+- Logomark (1:1): Huruf 'a' geometris + organic-sprout + sun-dot Quiet Gold (#D4A84F). Wajib dipakai untuk ukuran lebar < 120px, favicon, dan app icon.
+- Stacked Lockup (650x467 solid / 530x347 transparan) & Horizontal Lockup (700x138).
+- OG Image & Banner Publik (1200x630): Menggunakan tagline "A little good, every day." dan ethos "ROOTED IN LOVE · BUILT ON TRUST · GROWING THROUGH REFLECTION".
+- 4 Signature Navigation Icons (Today, Journal, Tree, Me): Monoline tenang 24x24 dengan aksen Quiet Gold (#D4A84F) saat aktif.
+
+Larangan Visual untuk Seluruh Produksi Konten (AH-05, AH-06, AH-04, AH-01):
+- Dilarang menampilkan skor kebaikan, peringkat, streak, atau visual pohon layu.
+- Dilarang memakai warna neon/agresif atau layout padat penuh angka.
+- Arah visual (art direction) pada Production Brief harus selaras dengan palet tenang Deep Pine, Parchment Cream, dan Quiet Gold.`,
     },
     {
       code: 'KB-03-001',
